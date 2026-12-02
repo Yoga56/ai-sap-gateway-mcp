@@ -12,6 +12,36 @@ The SAP side (OData read service, HTTP write handler, communication scenarios, a
 
 An AI agent can do most of the install itself: see [AGENTS.md](AGENTS.md).
 
+## What it can do
+
+### Read (14 entities, read-only)
+| Area | Entities | Example questions |
+|---|---|---|
+| Purchasing | `PurchaseOrderHeader`, `PurchaseOrderItem`, `PurchaseOrderHistory`, `PurchaseOrderChangeDocument`, `PurchaseRequisitionItem` | "open POs for supplier X", "what was received and invoiced on PO Y", "who changed this PO" |
+| Sales | `SalesOrderHeader`, `SalesOrderItem`, `SalesDocumentFlow` | "sales orders created this week", "follow-on documents of order Z" |
+| Inventory | `MaterialDocumentItem`, `MaterialStock` | "stock of material M in plant P", "goods movements on a PO" |
+| Finance | `SupplierInvoiceHeader`, `SupplierInvoiceItem`, `VendorAccountingItem` | "invoices of supplier X", "open vendor items" |
+| Master data | `FactoryCalendar` | "is this date a working day" |
+
+Tools: `sap_list_entities` (what exists and its keys), `sap_read` (filter, select, order by, top; capped per entity), `sap_count`. Fields can be masked in the config (`mask_fields`). You can add or remove entities in `server/config.json`; the SAP service must expose them.
+
+### Write (3 actions, validate then create)
+| Action | Creates | Header fields | Item fields |
+|---|---|---|---|
+| `pr` | Purchase requisition | `Type`, `Description` | `Plant`, `Text`, `Material`, `MaterialGroup`, `Quantity`, `BaseUnit`, `Price`, `Currency`, `PurchasingGroup`, `PurchasingOrganization`, `AccountAssignmentCategory`, `DeliveryDate`; sub-items `CostCenter`, `GlAccount`, `Quantity`, `BaseUnit` |
+| `po` | Purchase order | `Type`, `Supplier`, `CompanyCode`, `PurchasingOrganization`, `PurchasingGroup`, `Currency` | `Text`, `Material`, `MaterialGroup`, `Plant`, `Quantity`, `BaseUnit`, `Price`, `PriceUnitQuantity`, `Currency`, `AccountAssignmentCategory`, `PurchaseRequisition`, `PurchaseRequisitionItem` (a PO can point at a PR) |
+| `gr` | Goods receipt for a PO | `MovementCode`, `PostingDate`, `DocumentDate`, `Text` | `MovementType`, `RefDocType`, `PurchaseOrder`, `PurchaseOrderItem`, `Material`, `Plant`, `StorageLocation`, `Quantity`, `BaseUnit` |
+
+How a write behaves:
+- `sap_validate` is a dry run: SAP checks the data and nothing is kept. `sap_create` only works after a passing validate of the same data (within 10 minutes).
+- Every result carries a briefing for the user: what will be or was created, what to be aware of, what to check afterwards. The AI must show it and ask before `sap_create`.
+- Allowed fields and limits (document type, plant, organization, group, currency, maximum items and amount) are set in the SAP table `ZAI_CFG`, not in this repo. Anything not listed is refused.
+- SAP messages come back with class, number and variables (for example `M7 053`). Failed saves create nothing.
+- Supplier, PR and item numbers may be sent without leading zeros; units as `PC`, dates as `2026-11-30`.
+
+### Not supported
+Change or delete of any document, cancel or reverse of a goods receipt (do it in SAP), supplier invoice, journal entry, billing and delivery actions, goods issue and transfer postings. See `docs/TRANSACTION_SUPPORT.md` in the SAP repo for the plan.
+
 ## Install, step by step
 
 You need: Python 3.10+, an SAP tenant with the SAP side set up, and the communication user and password.
