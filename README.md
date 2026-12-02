@@ -10,6 +10,8 @@ MCP server that lets an AI client (Claude Code, Claude Desktop, any MCP client) 
 
 The SAP side (OData read service, HTTP write handler, communication scenarios, authorizations) is in the private repo **Yoga56/ai-sap-gateway**. This repo is only the MCP server. Read [docs/SAP_SIDE.md](docs/SAP_SIDE.md) first to see what must exist in the tenant.
 
+An AI agent can do most of the install itself: see [AGENTS.md](AGENTS.md).
+
 ## Install, step by step
 
 You need: Python 3.10+, an SAP tenant with the SAP side set up, and the communication user and password.
