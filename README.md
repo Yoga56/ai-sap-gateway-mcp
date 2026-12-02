@@ -88,7 +88,7 @@ You need: Python 3.10+, an SAP tenant with the SAP side set up, and the communic
 ## Writing safely
 
 - `sap_validate` first, always. It does not create anything. Some rules (closed posting period, missing storage location) only fail at save; then `sap_create` returns the SAP message (class, number, variables) and nothing is posted.
-- Send external values: units as `PC`, dates as `2026-11-30`, numbers like supplier `1000042` (the server pads ALPHA fields). Goods receipt: PostingDate in an open period; StorageLocation when the PO item has none.
+- Send external values: units as `PC`, dates as `2026-11-30`, numbers like supplier `1000042` (the server pads ALPHA fields). Goods receipt: PostingDate in an open period; StorageLocation when the PO item has none (ask the user which one; do not guess).
 - Created documents are real. The AI cannot change, cancel or delete them. The result tells the AI what to brief you on. `docs/` in the SAP repo lists what is supported.
 - Config changes (limits, allowed fields) for the SAP handler live in the SAP table `ZAI_CFG`, not here.
 

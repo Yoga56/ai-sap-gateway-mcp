@@ -236,6 +236,7 @@
         "aware": [
           "This posts a REAL goods receipt in SAP: stock and the PO history change. The AI cannot cancel it afterwards.",
           "A goods receipt for a PO with account assignment books to the account, not to stock.",
+          "If the PO item has no storage location, ask the user which one to use. Do not guess it from past receipts or stock.",
           "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
         ],
         "todo": [
