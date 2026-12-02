@@ -34,7 +34,7 @@ class Writer:
             transport=transport,
         )
         # SOAP actions (clearing, journal entry post) are called directly; they need the read client to check the open items
-        self.soap = sap_soap.Soap(w, reader, soap_transport, sleep) if w.get("soap_base_url") else None
+        self.soap = sap_soap.Soap(w, reader, soap_transport, sleep) if w.get("soap_base_url") or w.get("odata_base_url") else None
 
     def _is_soap(self, kind):
         return self.soap is not None and kind in self.soap.kinds()
@@ -47,8 +47,8 @@ class Writer:
         if a["max_items"] == 0:  # an action on an existing document (cancel): header fields only, no items
             if items:
                 raise WriteError("This action takes header fields only, no items")
-        elif not items or len(items) > a["max_items"]:
-            raise WriteError(f"Between 1 and {a['max_items']} items are allowed")
+        elif (not items and not a.get("items_optional")) or len(items) > a["max_items"]:
+            raise WriteError(f"Between {0 if a.get('items_optional') else 1} and {a['max_items']} items are allowed")
         sub_ok = set(a.get("sub_item_map", {}))
         bad = (set(header) - set(a["header_map"])) | {k for it in items for k in it if k not in a["item_map"] and not (k == "SubItems" and sub_ok)}
         bad |= {k for it in items for sub in it.get("SubItems", []) for k in sub if k not in sub_ok}
@@ -95,6 +95,9 @@ class Writer:
             lines.append(", ".join(f"{k} {v}" for k, v in h.items()))
         totals = {}
         for i, it in enumerate(items, 1):
+            if "Material" not in it and "Text" not in it:  # invoices and the like: no material, show the fields as sent
+                lines.append(f"Item {i}: " + ", ".join(f"{k} {v}" for k, v in it.items()))
+                continue
             lines.append(f"Item {i}: {it.get('Quantity', '?')} {it.get('BaseUnit', '')} of {it.get('Material') or it.get('Text', '?')}"
                          f" at plant {it.get('Plant', '?')}" + (f", price {it['Price']} {it.get('Currency', '')}" if "Price" in it else ""))
             try:  # shortcut: quantity x price, ignores a price unit other than 1; label says approx
@@ -195,6 +198,9 @@ class Writer:
         if ok and kind == "clear":
             more["Head"] = "SUBMITTED to SAP: clearing runs asynchronously, the result is checked below"
             more["AfterCheck"] = self._after_lines(self.soap.verify_after(kind, clean))
+        if ok and self.w["actions"][kind].get("transport") == "odata":
+            more["DocumentNumber"] = sent["document"] or "?"
+            more["Head"] = f"DONE in SAP: {self.w['actions'][kind].get('label', kind)}, delivery {sent['document'] or '(no number in the answer, check in SAP)'}"
         if ok and kind == "je":
             more["DocumentNumber"] = sent["document"] or "?"
             more["Head"] = (f"POSTED in SAP: document {sent['document']} (company code {sent['company_code'] or clean['header']['CompanyCode']},"

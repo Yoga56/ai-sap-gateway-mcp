@@ -32,6 +32,11 @@ class Sap:
             transport=transport,
         )
 
+    @staticmethod
+    def _url(entity, ent):
+        """Own service by default; an entity can name another service (hub API) with service_url and entity_set."""
+        return ent["service_url"].rstrip("/") + "/" + ent.get("entity_set", entity) if ent.get("service_url") else entity
+
     def list_entities(self):
         return {n: {"keys": e.get("keys", []), "max_top": e["max_top"]} for n, e in self.entities.items()}
 
@@ -50,8 +55,11 @@ class Sap:
         for k, v in (("$filter", filter), ("$select", select), ("$orderby", orderby)):
             if v:
                 params[k] = v
+        v2 = ent.get("v2", False)  # a hub OData V2 API (other service, other answer layout)
+        if v2:
+            params["$format"] = "json"
         try:
-            r = self.client.get(entity, params=params)
+            r = self.client.get(self._url(entity, ent), params=params)
         except httpx.HTTPError as e:
             raise SapError(f"SAP not reachable: {type(e).__name__}") from None
         if r.status_code != 200:
@@ -63,7 +71,7 @@ class Sap:
                 pass
             raise SapError(f"SAP returned {r.status_code}: {msg}")
         body = r.json()
-        got = body.get("value", [])
+        got = (body.get("d", {}).get("results", []) if v2 else body.get("value", []))
         rows = [{k: v for k, v in row.items() if k not in self.mask and not k.startswith("@")}
                 for row in got[:n]]
         return {"count": len(rows), "has_more": len(got) > n or "@odata.nextLink" in body, "value": rows}
@@ -73,11 +81,13 @@ def _count(self, entity, filter=None):
     """Number of rows that match, without reading them ($count=true, $top=0)."""
     if entity not in self.entities:
         raise SapError(f"Entity '{entity}' is not enabled. Enabled: {sorted(self.entities)}")
+    if self.entities[entity].get("v2"):
+        raise SapError("Count is not available for this entity; read it with a filter instead")
     if filter and len(filter) > self.max_filter_len:
         raise SapError("filter too long")
     params = {"$count": "true", "$top": 0, **({"$filter": filter} if filter else {})}
     try:
-        r = self.client.get(entity, params=params)
+        r = self.client.get(self._url(entity, self.entities[entity]), params=params)
     except httpx.HTTPError as e:
         raise SapError(f"SAP not reachable: {type(e).__name__}") from None
     if r.status_code != 200:

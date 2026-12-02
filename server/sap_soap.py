@@ -1,6 +1,8 @@
 """SOAP actions of the write tools: clearing of open items and posting of a journal entry.
 
-Both are SAP-delivered inbound SOAP services of communication scenario SAP_COM_0002 (Finance - Posting Integration),
+Outbound delivery (create from a sales order, post and reverse goods issue) is the same pattern over the OData V2 API
+API_OUTBOUND_DELIVERY_SRV (scenario SAP_COM_0106, found on the Business Accelerator Hub), because the released BDEF has no create.
+The SOAP actions are SAP-delivered inbound SOAP services of communication scenario SAP_COM_0002 (Finance - Posting Integration),
 not RAP business objects, so the Python server calls them itself with the same communication user.
 Everything that varies (endpoint, limits, allowed company codes and accounts, defaults) comes from the action's config block.
 
@@ -44,14 +46,15 @@ class Soap:
         self.w = cfg_write
         self.reader = reader  # the read client: used to check and verify clearing against the open items
         self.sleep = sleep
-        self.base = cfg_write["soap_base_url"].rstrip("/")
+        self.base = cfg_write.get("soap_base_url", "").rstrip("/")
+        self.odata_base = cfg_write.get("odata_base_url", "").rstrip("/")
         import os
         self.user = os.environ[cfg_write["user_env"]]
         self.client = httpx.Client(auth=(self.user, os.environ[cfg_write["password_env"]]),
                                    timeout=cfg_write.get("timeout_s", 60), transport=transport)
 
     def kinds(self):
-        return {k for k, a in self.w["actions"].items() if a.get("transport") == "soap"}
+        return {k for k, a in self.w["actions"].items() if a.get("transport") in ("soap", "odata")}
 
     # --- input checks (trust boundary) ---
     def clean(self, kind, header, items):
@@ -63,11 +66,12 @@ class Soap:
         missing = [f for f in a["header_required"] if not h.get(f)]
         if missing:
             raise SoapError(f"Header fields required: {missing}")
-        if not 2 <= len(items) <= a["max_items"]:
-            raise SoapError(f"Between 2 and {a['max_items']} items are required")
+        lo = a.get("min_items", 2)
+        if not lo <= len(items) <= a["max_items"]:
+            raise SoapError(f"Between {lo} and {a['max_items']} items are required" if a["max_items"] else "This action takes header fields only, no items")
         if a.get("company_codes") and h["CompanyCode"] not in a["company_codes"]:
             raise SoapError(f"Company code {h['CompanyCode']} is not allowed. Allowed: {a['company_codes']}")
-        return getattr(self, f"_clean_{kind}")(a, h, items)
+        return getattr(self, f"_clean_{a.get('clean', kind)}")(a, h, items)
 
     def _clean_clear(self, a, h, items):
         out = []
@@ -93,6 +97,23 @@ class Soap:
     def _je_kind(it):
         """Item type of a journal entry line, from its key field."""
         return next((k for k, f in (("creditor", "Creditor"), ("debtor", "Debtor"), ("tax", "TaxBaseAmount")) if f in it), "gl")
+
+    def _clean_dlv(self, a, h, items):
+        """Delivery from sales order items: the order and item are checked in SAP (check)."""
+        out = []
+        for i, it in enumerate(items, 1):
+            if set(it) - set(a["item_fields"]) or [f for f in a["item_required"] if f not in it]:
+                raise SoapError(f"Item {i}: allowed fields {sorted(a['item_fields'])}, required {a['item_required']}")
+            try:
+                if Decimal(str(it["Quantity"])) <= 0:
+                    raise InvalidOperation
+            except InvalidOperation:
+                raise SoapError(f"Item {i}: Quantity must be a number above 0") from None
+            out.append({**it, "SalesOrder": _digits(it["SalesOrder"], 10), "SalesOrderItem": _digits(it["SalesOrderItem"], 6)})
+        return {"header": h, "items": out}
+
+    def _clean_pgi(self, a, h, items):
+        return {"header": {**h, "DeliveryDocument": _digits(h["DeliveryDocument"], 10)}, "items": []}
 
     def _clean_je(self, a, h, items):
         out, totals = [], {}
@@ -127,6 +148,13 @@ class Soap:
     # --- checks against SAP data (validate step: nothing is sent) ---
     def check(self, kind, clean):
         """Messages (severity, text) from reading SAP. For clearing: every supplier item must exist and still be open."""
+        if kind == "dlv":
+            msgs, ent = [], self.w["actions"][kind]["check_entity"]
+            for i, it in enumerate(clean["items"], 1):
+                f = f"SalesOrder eq '{it['SalesOrder']}' and SalesOrderItem eq '{it['SalesOrderItem']}'"
+                if not self.reader.read(ent, filter=f, select="SalesOrder", top=1)["value"]:
+                    msgs.append(("E", f"Item {i}: sales order item {it['SalesOrder']}/{it['SalesOrderItem']} not found in SAP"))
+            return msgs
         if kind != "clear":
             return []
         v = self.w["actions"][kind].get("verify", {})
@@ -178,8 +206,11 @@ class Soap:
     def summary(self, kind, clean):
         a = self.w["actions"][kind]
         h = clean["header"]
-        lines = [f"{a.get('label', kind)}: company code {h.get('CompanyCode')}, posting date {h.get('PostingDate')}"
-                 + (f", {h['DocumentHeaderText']}" if h.get("DocumentHeaderText") else "")]
+        if a["transport"] == "odata":
+            lines = [f"{a.get('label', kind)}: " + (", ".join(f"{k} {v}" for k, v in h.items()) or "from the items below")]
+        else:
+            lines = [f"{a.get('label', kind)}: company code {h.get('CompanyCode')}, posting date {h.get('PostingDate')}"
+                     + (f", {h['DocumentHeaderText']}" if h.get("DocumentHeaderText") else "")]
         for i, it in enumerate(clean["items"], 1):
             lines.append(f"Item {i}: " + ", ".join(f"{k} {v}" for k, v in it.items()))
         return lines
@@ -187,6 +218,8 @@ class Soap:
     # --- sending ---
     def send(self, kind, clean):
         a = self.w["actions"][kind]
+        if a["transport"] == "odata":
+            return self._send_odata(a, kind, clean)
         body = getattr(self, f"_xml_{kind}")(a, clean)
         url = f"{self.base}/{a['endpoint']}"
         try:
@@ -194,6 +227,37 @@ class Soap:
         except httpx.HTTPError as e:
             raise SoapError(f"SAP not reachable: {type(e).__name__}") from None
         return self._read_response(r)
+
+    def _send_odata(self, a, kind, clean):
+        """OData V2 write: fetch a CSRF token (the client keeps the session cookie), then POST."""
+        svc = f"{self.odata_base}/{a['service']}"
+        try:
+            t = self.client.get(svc + "/", headers={"X-CSRF-Token": "Fetch", "Accept": "application/json"}).headers.get("x-csrf-token", "")
+            h = {"X-CSRF-Token": t, "Accept": "application/json", "Content-Type": "application/json"}
+            if a["clean"] == "dlv":
+                items = [{"ReferenceSDDocument": i["SalesOrder"], "ReferenceSDDocumentItem": i["SalesOrderItem"],
+                          "ActualDeliveryQuantity": str(i["Quantity"]), **({"DeliveryQuantityUnit": i["Unit"]} if i.get("Unit") else {})}
+                         for i in clean["items"]]
+                body = {**{k: v for k, v in clean["header"].items()}, "to_DeliveryDocumentItem": items}
+                r = self.client.post(f"{svc}/{a['entity']}", json=body, headers=h)
+            else:
+                r = self.client.post(f"{svc}/{a['function']}?DeliveryDocument='{clean['header']['DeliveryDocument']}'", headers=h)
+        except httpx.HTTPError as e:
+            raise SoapError(f"SAP not reachable: {type(e).__name__}") from None
+        out = {"http": r.status_code, "messages": [], "document": "", "fiscal_year": "", "company_code": ""}
+        try:
+            j = r.json()
+        except ValueError:
+            j = {}
+        d = j.get("d") or {}
+        out["document"] = d.get("DeliveryDocument") or (clean["header"].get("DeliveryDocument", "") if r.status_code < 400 else "")
+        err = j.get("error") or {}
+        if err:
+            out["messages"].append(("E", (err.get("message") or {}).get("value") or str(err.get("code", "error"))))
+            out["messages"] += [("E", x["message"]) for x in (err.get("innererror") or {}).get("errordetails", []) if x.get("message")]
+        if r.status_code >= 400 and not out["messages"]:
+            out["messages"].append(("E", f"SAP returned {r.status_code}"))
+        return out
 
     @staticmethod
     def _envelope(root_name):

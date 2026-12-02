@@ -64,3 +64,14 @@ def test_new_entities_are_in_config():
     for e in ("SupplierInvoiceHeader", "SupplierInvoiceItem", "PurchaseOrderHistory", "PurchaseOrderChangeDocument",
               "VendorAccountingItem", "SalesDocumentFlow", "FactoryCalendar"):
         assert CFG["entities"][e]["keys"] and CFG["entities"][e]["max_top"] > 0
+
+
+def test_hub_v2_entity_uses_its_own_service_and_layout(monkeypatch):
+    seen = {}
+
+    def h(req):
+        seen["url"] = req.url
+        return httpx.Response(200, json={"d": {"results": [{"DeliveryDocument": "80000001"}]}})
+    out = make(h, monkeypatch).read("OutboundDelivery", filter="DeliveryDocument eq '80000001'")
+    assert "API_OUTBOUND_DELIVERY_SRV" in str(seen["url"]) and str(seen["url"]).split("?")[0].endswith("/A_OutbDeliveryHeader")
+    assert seen["url"].params["$format"] == "json" and out["value"] == [{"DeliveryDocument": "80000001"}]

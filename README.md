@@ -31,6 +31,15 @@ Tools: `sap_list_entities` (what exists and its keys), `sap_read` (filter, selec
 |---|---|---|---|
 | `pr` | Purchase requisition | `Type`, `Description` | `Plant`, `Text`, `Material`, `MaterialGroup`, `Quantity`, `BaseUnit`, `Price`, `Currency`, `PurchasingGroup`, `PurchasingOrganization`, `AccountAssignmentCategory`, `DeliveryDate`; sub-items `CostCenter`, `GlAccount`, `Quantity`, `BaseUnit` |
 | `po` | Purchase order | `Type`, `Supplier`, `CompanyCode`, `PurchasingOrganization`, `PurchasingGroup`, `Currency` | `Text`, `Material`, `MaterialGroup`, `Plant`, `Quantity`, `BaseUnit`, `Price`, `PriceUnitQuantity`, `Currency`, `AccountAssignmentCategory`, `PurchaseRequisition`, `PurchaseRequisitionItem` (a PO can point at a PR) |
+| `so` | Sales order (create; price from SAP pricing) | `Type`, `SalesOrganization`, `DistributionChannel`, `Division`, `SoldToParty`, `CustomerReference`, `RequestedDeliveryDate` | `Material`, `Quantity`, `Unit`, `Plant`, `StorageLocation`, `Text` |
+| `dlv` | Create an outbound delivery from sales order items (OData API; SAP checks stock and blocks when sent) | `ShippingPoint` | `SalesOrder`, `SalesOrderItem`, `Quantity`, `Unit` |
+| `pgi` | Post goods issue of a delivery | `DeliveryDocument` | none |
+| `rgi` | Reverse goods issue of a delivery | `DeliveryDocument` | none |
+| `si` | Supplier invoice. Validate is SAP's own simulation. Items with `PurchaseOrder` refer to a PO, others are G/L lines | `IsCreditMemo`, `CompanyCode`, `DocumentDate`, `PostingDate`, `SupplierInvoiceReference`, `Supplier`, `Currency`, `GrossAmount`, `PaymentTerms`, `TaxAutomatic`, `Status` | `PurchaseOrder`, `PurchaseOrderItem`, `Amount`, `Quantity`, `Unit`, `TaxCode`, `GLAccount`, `DebitCreditCode`, `CostCenter`, ... |
+| `sipost`, `sirelease`, `sidelete`, `sicancel` | Post a parked invoice, release for payment, delete a parked invoice, cancel (reverse). Only invoices created by the gateway | `SupplierInvoice`, `FiscalYear` (`sicancel` also `ReversalReason`, `PostingDate`) | none |
+| `bill` | Create billing documents from delivery, sales order or billing request numbers | `DisablePostingToAccounting`, `CutOffBillingDate` | `SDDocument` |
+| `billpost` | Post a billing document to accounting | `BillingDocument` | none |
+| `pochg`, `sochg` | Change a PO or sales order created by the gateway (only the fields you send) | `PurchaseOrder` / `SalesOrder` and header fields | `PurchaseOrderItem` / `SalesOrderItem` and item fields (optional) |
 | `gm` | Goods movement: goods receipt for a PO (101), goods issue (201, 261), scrap (551), transfer (311, 301), receipt without PO (501). Allowed types are set in `ZAI_CFG`. Needs the newer SAP handler for types other than 101. | `MovementCode` (01 receipt for PO, 03 issue, 04 transfer, 05 other receipt), `PostingDate`, `DocumentDate`, `Text` | `MovementType`, `RefDocType`, `PurchaseOrder`, `PurchaseOrderItem`, `Material`, `Plant`, `StorageLocation`, `Quantity`, `BaseUnit`, `IssuingOrReceivingPlant`, `CostCenter`, `GlAccount`, `ManufacturingOrder`, `ManufacturingOrderItem` |
 | `cancel` | Cancel (reverse) a material document created through the gateway. No items. Needs the newer SAP handler. | `MaterialDocument`, `MaterialDocumentYear`, `PostingDate` (open period) | none |
 | `clear` | Clear open supplier, customer and G/L items (open item clearing) through SAP's SOAP service. Asynchronous: after sending, the gateway reads the items until they show as cleared. `sap_clear_check` re-checks later. | `CompanyCode`, `AccountingDocumentType`, `DocumentDate`, `PostingDate`, `CurrencyCode`, `DocumentHeaderText`, `ReferenceDocument` | `AccountType`, `APARAccount`, `FiscalYear`, `AccountingDocument`, `AccountingDocumentItem` (`AccountType` K or D; G/L items have `GLAccount` instead of `AccountType`/`APARAccount`) |
@@ -45,7 +54,7 @@ How a write behaves:
 - Supplier, PR and item numbers may be sent without leading zeros; units as `PC`, dates as `2026-11-30`.
 
 ### Not supported
-Change or delete of any document, cancelling PRs, POs or documents not created through the gateway, supplier invoice, billing and delivery actions,. See `docs/TRANSACTION_SUPPORT.md` in the SAP repo for the plan.
+Delete of POs and sales orders, cancelling or changing documents not created through the gateway, billing cancel, change of supplier invoices, PO delivery dates, cost center / project / WBS / production order create and change, approvals and releases of POs and PRs (SAP offers no action). See `docs/TRANSACTION_SUPPORT.md` in the SAP repo for the plan.
 
 ## Install, step by step
 

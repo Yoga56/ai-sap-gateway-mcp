@@ -121,6 +121,45 @@
         "FactoryCalendarID"
       ],
       "max_top": 50
+    },
+    "JournalEntry": {
+      "keys": [
+        "CompanyCode",
+        "FiscalYear",
+        "AccountingDocument"
+      ],
+      "max_top": 500
+    },
+    "ProductionOrder": {
+      "keys": [
+        "ProductionOrder"
+      ],
+      "max_top": 500
+    },
+    "InternalOrder": {
+      "keys": [
+        "InternalOrder"
+      ],
+      "max_top": 500
+    },
+    "OutboundDelivery": {
+      "service_url": "https://<tenant>-api.s4hana.cloud.sap/sap/opu/odata/sap/API_OUTBOUND_DELIVERY_SRV;v=0002",
+      "entity_set": "A_OutbDeliveryHeader",
+      "v2": true,
+      "keys": [
+        "DeliveryDocument"
+      ],
+      "max_top": 200
+    },
+    "OutboundDeliveryItem": {
+      "service_url": "https://<tenant>-api.s4hana.cloud.sap/sap/opu/odata/sap/API_OUTBOUND_DELIVERY_SRV;v=0002",
+      "entity_set": "A_OutbDeliveryItem",
+      "v2": true,
+      "keys": [
+        "DeliveryDocument",
+        "DeliveryDocumentItem"
+      ],
+      "max_top": 500
     }
   },
   "write": {
@@ -483,8 +522,344 @@
           "If anything was wrong, tell your SAP key user."
         ],
         "label": "Reverse journal entry"
+      },
+      "so": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 20,
+        "header_map": {
+          "Type": "SalesOrderType",
+          "SalesOrganization": "SalesOrganization",
+          "DistributionChannel": "DistributionChannel",
+          "Division": "OrganizationDivision",
+          "SoldToParty": "SoldToParty",
+          "CustomerReference": "PurchaseOrderByCustomer",
+          "RequestedDeliveryDate": "RequestedDeliveryDate"
+        },
+        "item_map": {
+          "Text": "SalesOrderItemText",
+          "Material": "Product",
+          "Quantity": "RequestedQuantity",
+          "Unit": "RequestedQuantityUnit",
+          "Plant": "Plant",
+          "StorageLocation": "StorageLocation"
+        },
+        "aware": [
+          "This creates a REAL sales order in SAP. The AI cannot change or delete it afterwards.",
+          "Validation is a dry run that is rolled back; SAP can still reject it when it is saved. Check the result.",
+          "Prices come from SAP pricing, not from the AI. Ask the user for the sold-to party, sales area, material, quantity and plant; never guess them.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the order in SAP (Manage Sales Orders) and check pricing, delivery block and status.",
+          "If anything in the summary was wrong, tell your SAP key user; do not ask the AI to fix it."
+        ],
+        "label": "Sales order"
+      },
+      "dlv": {
+        "transport": "odata",
+        "service": "API_OUTBOUND_DELIVERY_SRV;v=0002",
+        "entity": "A_OutbDeliveryHeader",
+        "clean": "dlv",
+        "min_items": 1,
+        "max_items": 20,
+        "check_entity": "SalesOrderItem",
+        "header_fields": [
+          "ShippingPoint"
+        ],
+        "header_required": [],
+        "item_fields": [
+          "SalesOrder",
+          "SalesOrderItem",
+          "Quantity",
+          "Unit"
+        ],
+        "item_required": [
+          "SalesOrder",
+          "SalesOrderItem",
+          "Quantity"
+        ],
+        "aware": [
+          "This creates a REAL outbound delivery in SAP with reference to the sales order items. The AI cannot delete it.",
+          "There is no dry run: the gateway only checks that the sales order items exist. SAP can still reject it (delivery block, no stock, no shipping point).",
+          "Ask the user for the sales order, items and quantities; never guess them.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the delivery in SAP (Manage Outbound Deliveries) and check it.",
+          "If anything was wrong, tell your SAP key user; do not ask the AI to fix it."
+        ],
+        "label": "Outbound delivery"
+      },
+      "pgi": {
+        "transport": "odata",
+        "service": "API_OUTBOUND_DELIVERY_SRV;v=0002",
+        "function": "PostGoodsIssue",
+        "clean": "pgi",
+        "min_items": 0,
+        "max_items": 0,
+        "header_fields": [
+          "DeliveryDocument"
+        ],
+        "header_required": [
+          "DeliveryDocument"
+        ],
+        "aware": [
+          "This POSTS the goods issue: stock is reduced and the delivery is completed. Reverse it with action rgi only.",
+          "There is no dry run: SAP checks stock and period when it is posted. Check the result.",
+          "The user names the delivery; never choose it yourself."
+        ],
+        "todo": [
+          "Open the delivery and its material documents in SAP and check the result."
+        ],
+        "label": "Post goods issue of a delivery"
+      },
+      "rgi": {
+        "transport": "odata",
+        "service": "API_OUTBOUND_DELIVERY_SRV;v=0002",
+        "function": "ReverseGoodsIssue",
+        "clean": "pgi",
+        "min_items": 0,
+        "max_items": 0,
+        "header_fields": [
+          "DeliveryDocument"
+        ],
+        "header_required": [
+          "DeliveryDocument"
+        ],
+        "aware": [
+          "This REVERSES the goods issue of a delivery: stock is booked back.",
+          "There is no dry run: SAP checks stock and period when it is posted. Check the result.",
+          "The user names the delivery; never choose it yourself."
+        ],
+        "todo": [
+          "Open the delivery and its material documents in SAP and check the result."
+        ],
+        "label": "Reverse goods issue of a delivery"
+      },
+      "si": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 20,
+        "header_map": {
+          "IsCreditMemo": "SupplierInvoiceIsCreditMemo",
+          "CompanyCode": "CompanyCode",
+          "DocumentDate": "DocumentDate",
+          "PostingDate": "PostingDate",
+          "SupplierInvoiceReference": "SupplierInvoiceIDByInvcgParty",
+          "Supplier": "InvoicingParty",
+          "Currency": "DocumentCurrency",
+          "GrossAmount": "InvoiceGrossAmount",
+          "PaymentTerms": "PaymentTerms",
+          "TaxAutomatic": "TaxIsCalculatedAutomatically",
+          "Status": "SupplierInvoiceStatus"
+        },
+        "item_map": {
+          "PurchaseOrder": "PurchaseOrder",
+          "PurchaseOrderItem": "PurchaseOrderItem",
+          "Currency": "DocumentCurrency",
+          "Amount": "SupplierInvoiceItemAmount",
+          "Unit": "PurchaseOrderQuantityUnit",
+          "Quantity": "QuantityInPurchaseOrderUnit",
+          "TaxCode": "TaxCode",
+          "ReferenceDocument": "ReferenceDocument",
+          "ReferenceDocumentFiscalYear": "ReferenceDocumentFiscalYear",
+          "ReferenceDocumentItem": "ReferenceDocumentItem",
+          "DebitCreditCode": "DebitCreditCode",
+          "GLAccount": "GLAccount",
+          "CostCenter": "CostCenter",
+          "CompanyCode": "CompanyCode"
+        },
+        "aware": [
+          "This creates a REAL supplier invoice in SAP (posted, or parked when Status is given): the supplier balance and the PO history change.",
+          "Validation runs SAP's own simulation: nothing is saved. SAP can still reject the real posting (period, tax, tolerance).",
+          "Items with PurchaseOrder refer to a PO item; items without are G/L lines (GLAccount, DebitCreditCode S or H). Amounts are external (1000 IDR means 1000).",
+          "Ask the user for supplier, invoice reference, dates, amounts and the PO items; never guess them. With tax: set TaxAutomatic true or give a TaxCode per item.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the invoice in SAP (Manage Supplier Invoices) and check amounts, tax and status.",
+          "If anything was wrong, tell your SAP key user; do not ask the AI to fix it."
+        ],
+        "label": "Supplier invoice"
+      },
+      "sipost": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 0,
+        "header_map": {
+          "SupplierInvoice": "SupplierInvoice",
+          "FiscalYear": "SupplierInvoiceFiscalYear"
+        },
+        "item_map": {},
+        "aware": [
+          "This POSTS a parked supplier invoice: accounting entries are created and the supplier balance changes.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the invoice in SAP and check its status."
+        ],
+        "label": "Post a parked supplier invoice"
+      },
+      "sirelease": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 0,
+        "header_map": {
+          "SupplierInvoice": "SupplierInvoice",
+          "FiscalYear": "SupplierInvoiceFiscalYear"
+        },
+        "item_map": {},
+        "aware": [
+          "This RELEASES the invoice for payment: the payment run can then pay it.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the invoice in SAP and check the payment block."
+        ],
+        "label": "Release a supplier invoice for payment"
+      },
+      "sidelete": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 0,
+        "header_map": {
+          "SupplierInvoice": "SupplierInvoice",
+          "FiscalYear": "SupplierInvoiceFiscalYear"
+        },
+        "item_map": {},
+        "aware": [
+          "This DELETES a parked supplier invoice permanently.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Check in SAP that the invoice is gone."
+        ],
+        "label": "Delete a parked supplier invoice"
+      },
+      "sicancel": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 0,
+        "header_map": {
+          "SupplierInvoice": "SupplierInvoice",
+          "FiscalYear": "SupplierInvoiceFiscalYear",
+          "ReversalReason": "ReversalReason",
+          "PostingDate": "PostingDate"
+        },
+        "item_map": {},
+        "aware": [
+          "This CANCELS a posted supplier invoice: a reversal document is posted. ReversalReason is a code of your SAP reversal reasons; ask the user.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the reversal document in SAP and check it."
+        ],
+        "label": "Cancel (reverse) a supplier invoice"
+      },
+      "bill": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 20,
+        "header_map": {
+          "DisablePostingToAccounting": "AutomPostingToAcctgIsDisabled",
+          "CutOffBillingDate": "CutOffBillingDocumentDate"
+        },
+        "item_map": {
+          "SDDocument": "SDDocument"
+        },
+        "aware": [
+          "This creates REAL billing documents in SAP from the sales documents (delivery, sales order or billing request) and, unless DisablePostingToAccounting is X, posts them to accounting: revenue and receivables change.",
+          "One request can create several billing documents (SAP splits by customer and other criteria); all numbers are returned.",
+          "A delivery can only be billed after goods issue, a sales order only when it has no billing block. SAP checks this when it saves.",
+          "There is no dry run: validation runs the action and rolls it back; SAP can still reject it when it is saved.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the billing document in SAP (Manage Billing Documents) and check amounts and accounting status.",
+          "If anything was wrong, tell your SAP key user; do not ask the AI to fix it."
+        ],
+        "label": "Billing document"
+      },
+      "billpost": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 0,
+        "header_map": {
+          "BillingDocument": "BillingDocument"
+        },
+        "item_map": {},
+        "aware": [
+          "This POSTS a billing document to accounting: a journal entry is created and the document is completed.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the billing document and its journal entry in SAP and check the result."
+        ],
+        "label": "Post billing document to accounting"
+      },
+      "pochg": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 20,
+        "items_optional": true,
+        "header_map": {
+          "PurchaseOrder": "PurchaseOrder",
+          "PaymentTerms": "PaymentTerms"
+        },
+        "item_map": {
+          "PurchaseOrderItem": "PurchaseOrderItem",
+          "Text": "PurchaseOrderItemText",
+          "Quantity": "OrderQuantity",
+          "Price": "NetPriceAmount",
+          "PriceUnitQuantity": "NetPriceQuantity",
+          "Currency": "DocumentCurrency",
+          "Plant": "Plant",
+          "StorageLocation": "StorageLocation"
+        },
+        "aware": [
+          "This CHANGES a real purchase order in SAP. Only the fields you send change; the old values are not kept by the gateway.",
+          "Only POs created through the gateway can be changed. A changed price or quantity may restart the release and may conflict with goods receipts or invoices already posted.",
+          "Prices are external amounts (10 IDR means 10). Delivery dates are not changeable here.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the PO in SAP (Manage Purchase Orders), check the change documents and release status.",
+          "If anything was wrong, tell your SAP key user; do not ask the AI to fix it."
+        ],
+        "label": "Change purchase order"
+      },
+      "sochg": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 20,
+        "items_optional": true,
+        "header_map": {
+          "SalesOrder": "SalesOrder",
+          "CustomerReference": "PurchaseOrderByCustomer",
+          "RequestedDeliveryDate": "RequestedDeliveryDate"
+        },
+        "item_map": {
+          "SalesOrderItem": "SalesOrderItem",
+          "Text": "SalesOrderItemText",
+          "Quantity": "RequestedQuantity",
+          "Unit": "RequestedQuantityUnit",
+          "Plant": "Plant",
+          "StorageLocation": "StorageLocation"
+        },
+        "aware": [
+          "This CHANGES a real sales order in SAP. Only the fields you send change; pricing is redetermined by SAP.",
+          "Only sales orders created through the gateway can be changed. A quantity below what is already delivered or billed is rejected by SAP when it is saved.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the order in SAP (Manage Sales Orders) and check pricing and status.",
+          "If anything was wrong, tell your SAP key user; do not ask the AI to fix it."
+        ],
+        "label": "Change sales order"
       }
     },
-    "soap_base_url": "https://<tenant>-api.s4hana.cloud.sap/sap/bc/srt/scs_ext/sap"
+    "soap_base_url": "https://<tenant>-api.s4hana.cloud.sap/sap/bc/srt/scs_ext/sap",
+    "odata_base_url": "https://<tenant>-api.s4hana.cloud.sap/sap/opu/odata/sap"
   }
 }

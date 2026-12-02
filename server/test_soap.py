@@ -7,6 +7,7 @@ import sap_write
 CFG = json.load(open(__file__.replace("test_soap.py", "config.example.json")))
 CFG["service_url"] = "http://sap.test/odata"
 CFG["write"]["soap_base_url"] = "http://sap.test/soap"
+CFG["write"]["odata_base_url"] = "http://sap.test/odata/sap"
 HDR = {"CompanyCode": "M100", "DocumentDate": "2026-11-30", "PostingDate": "2026-11-30", "CurrencyCode": "IDR"}
 ITEMS = [{"AccountType": "K", "APARAccount": "1000051", "FiscalYear": "2026", "AccountingDocument": "100000170", "AccountingDocumentItem": "1"},
          {"AccountType": "K", "APARAccount": "1000051", "FiscalYear": "2026", "AccountingDocument": "5100000009", "AccountingDocumentItem": "1"}]
@@ -134,3 +135,35 @@ def test_clear_customer_and_gl_items_are_checked_when_exposed(monkeypatch):
         w.soap.reader.entities[e] = dict(w.soap.reader.entities["VendorAccountingItem"])
     states = w.soap.verify("clear", w.soap.clean("clear", HDR, items))
     assert [s["state"] for s in states] == ["open", "open"]
+
+
+def test_delivery_create_post_and_reverse_goods_issue(monkeypatch):
+    reply = b'{"d": {"DeliveryDocument": "80000012"}}'
+    w = make(monkeypatch, lambda f: [{"SalesOrder": "x"}], reply)
+    w.soap.reader.entities["SalesOrderItem"] = {"keys": ["SalesOrder", "SalesOrderItem"], "max_top": 5}
+    items = [{"SalesOrder": "5", "SalesOrderItem": "10", "Quantity": "2", "Unit": "PC"}]
+    assert w.validate("dlv", {}, items)["ok"] and SENT == []
+    c = w.create("dlv", {}, items)
+    assert c["ok"] and c["document_number"] == "80000012"
+    posts = [x for x in SENT if x[2]]
+    assert '"ReferenceSDDocument":"0000000005"' in posts[0][2] and '"ReferenceSDDocumentItem":"000010"' in posts[0][2]
+    assert posts[0][0].endswith("/API_OUTBOUND_DELIVERY_SRV;v=0002/A_OutbDeliveryHeader")
+    SENT.clear()
+    assert w.validate("pgi", {"DeliveryDocument": "80000012"}, [])["ok"]
+    assert w.create("pgi", {"DeliveryDocument": "80000012"}, [])["ok"]
+    assert SENT[-1][0].endswith("PostGoodsIssue?DeliveryDocument='0080000012'")
+    with pytest.raises(sap_write.WriteError, match="no items"):
+        w.validate("rgi", {"DeliveryDocument": "1"}, items)
+
+
+def test_delivery_unknown_order_item_and_sap_error(monkeypatch):
+    w = make(monkeypatch, lambda f: [], b'{"error": {"message": {"value": "No stock"}}}', status=400)
+    w.soap.reader.entities["SalesOrderItem"] = {"keys": ["SalesOrder", "SalesOrderItem"], "max_top": 5}
+    items = [{"SalesOrder": "5", "SalesOrderItem": "10", "Quantity": "2"}]
+    v = w.validate("dlv", {}, items)
+    assert not v["ok"] and "not found" in str(v["sap_messages"])
+    w = make(monkeypatch, lambda f: [{"SalesOrder": "5"}], b'{"error": {"message": {"value": "No stock"}}}', status=400)
+    w.soap.reader.entities["SalesOrderItem"] = {"keys": ["SalesOrder", "SalesOrderItem"], "max_top": 5}
+    w.validate("dlv", {}, items)
+    c = w.create("dlv", {}, items)
+    assert not c["ok"] and "No stock" in str(c["sap_messages"])

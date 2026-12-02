@@ -21,3 +21,9 @@ Details and the reasons behind each step are in the SAP repo (`docs/STEP_1C_ADT.
 
 ## Clearing and journal entry post (SOAP, no ABAP)
 These two actions call SAP-delivered SOAP services. In Fiori create a communication arrangement for scenario **SAP_COM_0002 (Finance - Posting Integration)** with the same communication system and user, then set `write.soap_base_url` (`https://<tenant>-api.s4hana.cloud.sap/sap/bc/srt/scs_ext/sap`), the two `endpoint` values, `chart_of_accounts` and the limits in `server/config.json`. Reading cleared items back uses the read entity `VendorAccountingItem`.
+
+## Outbound delivery (OData, no ABAP)
+`dlv`, `pgi` and `rgi` call the hub API Outbound Delivery (A2X), `API_OUTBOUND_DELIVERY_SRV;v=0002`. Create a communication arrangement for scenario **SAP_COM_0106 (Delivery Processing Integration)** with the same communication system and user, and set `write.odata_base_url` (`https://<tenant>-api.s4hana.cloud.sap/sap/opu/odata/sap`) in `server/config.json`. The sales order check before `dlv` uses the read entity `SalesOrderItem`. The request body follows the hub reference and is unverified in a tenant.
+
+## Reading from other SAP APIs (hub APIs)
+An entity in `entities` can point at another service: add `service_url` (full URL of the service, from the communication arrangement), `entity_set` (the set name) and, for OData V2, `"v2": true`. Example: `OutboundDelivery` and `OutboundDeliveryItem` in `config.example.json`. Cost center, project / WBS and billing document are hub OData V4 APIs: add them the same way once you have their service URL. Count is not available for V2 entities.

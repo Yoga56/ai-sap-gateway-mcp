@@ -77,7 +77,7 @@ def test_po_and_sub_items_are_sent_as_name_value_pairs(monkeypatch):
     with pytest.raises(sap_write.WriteError, match="Fields not allowed"):  # SubItems exist only where the action has a sub_item_map
         w.validate("po", {}, [item])
     with pytest.raises(sap_write.WriteError, match="Unknown action"):
-        w.validate("so", {}, [item])
+        w.validate("xx", {}, [item])
 
 
 def test_message_class_and_number_are_shown(monkeypatch):
@@ -113,3 +113,26 @@ def test_reverse_journal_entry_has_no_items(monkeypatch):
     assert v["ok"] and "100000321" in " ".join(v["will_be_or_was"])
     c = w.create("reverseje", h, [])
     assert "CREATED" in c["status"] and any("REVERSES" in m for m in c["be_aware"])
+
+
+def test_supplier_invoice_actions_are_configured_and_checked():
+    import json
+    c = json.load(open(__file__.replace("test_write.py", "config.example.json")))["write"]["actions"]
+    for k in ("si", "sipost", "sirelease", "sidelete", "sicancel"):
+        assert c[k]["header_map"] and c[k]["aware"]
+    assert c["sicancel"]["max_items"] == 0 and "ReversalReason" in c["sicancel"]["header_map"]
+
+
+def test_change_actions_allow_header_only_and_billing_is_configured():
+    import json
+    w = json.load(open(__file__.replace("test_write.py", "config.example.json")))["write"]
+    for k in ("bill", "billpost", "pochg", "sochg"):
+        assert w["actions"][k]["header_map"] and w["actions"][k]["aware"]
+    assert w["actions"]["pochg"]["items_optional"] and w["actions"]["billpost"]["max_items"] == 0
+
+
+def test_header_only_change_is_sent_without_items(monkeypatch):
+    w = make(monkeypatch)
+    assert w.validate("pochg", {"PurchaseOrder": "4500000001", "PaymentTerms": "0001"}, [])["ok"]
+    with pytest.raises(sap_write.WriteError, match="not allowed"):
+        w.validate("pochg", {"Supplier": "x"}, [])

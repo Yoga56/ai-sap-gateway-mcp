@@ -6,7 +6,7 @@ Goal: get the `sap-logistics` MCP server running for the user. Follow the steps 
 - Never ask the user to paste a password into the chat, never type or store one yourself, never write one into any file, command line argument or shell history. The user sets the password in their own terminal (step 5).
 - Never call `sap_create`. While installing or testing, use only `sap_list_entities`, `sap_read`, `sap_count` and `sap_validate`. Creating documents is for the user, after they have seen the validate result.
 - For a goods receipt where the PO item has no storage location, ask the user which one to use; never pick one yourself from past receipts or stock.
-- For `cancel`, `reverseje`, `clear`, `je` and `gm`: never choose the document, movement type, plant or storage location yourself; the user names them. Always validate, show the briefing, and wait for the user's yes before `sap_create`.
+- For `cancel`, `reverseje`, `clear`, `je`, `gm`, `so`, `dlv`, `pgi`, `rgi`, `si*`, `bill*`, `pochg` and `sochg`: never choose the document, movement type, plant or storage location yourself; the user names them. Always validate, show the briefing, and wait for the user's yes before `sap_create`.
 - Do not change anything in SAP. You cannot and should not create users, scenarios or arrangements.
 - Do not commit `server/config.json` or `.mcp.json` (they are git-ignored; keep it so).
 
