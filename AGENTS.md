@@ -15,7 +15,7 @@ Goal: get the `sap-logistics` MCP server running for the user. Follow the steps 
 4. Read-only or read and write. Read-only: delete the `write` block in the config.
 
 ## Steps
-1. Clone: `git clone https://github.com/Yoga56/ai-sap-gateway-mcp.git` (private repo; if the clone fails, tell the user their GitHub login needs access, do not look for another way in). `cd` into it.
+1. Clone: `git clone https://github.com/Yoga56/ai-sap-gateway-mcp.git` (public repo, no login needed; if the clone fails, report the error to the user. The SAP repo Yoga56/ai-sap-gateway is private and is not needed for the install). `cd` into it.
 2. `python3 -m venv .venv` then `.venv/bin/pip install -r server/requirements.txt` (Python 3.10+).
 3. From `server/`: `../.venv/bin/python -m pytest -q`. All tests must pass before you go on; they need no SAP connection.
 4. `cp server/config.example.json server/config.json`, replace `<tenant>` in both `service_url` values with the host from the user. Apply the read-only choice.
