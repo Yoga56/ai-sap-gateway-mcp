@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "sap-logistics": {
+      "command": "/ABSOLUTE/PATH/TO/ai-sap-gateway-mcp/server/run.sh",
+      "env": { "SAP_COMM_USER": "YOUR_COMMUNICATION_USER" }
+    }
+  }
+}

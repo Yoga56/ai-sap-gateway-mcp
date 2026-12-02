@@ -1,0 +1,66 @@
+import json
+import httpx
+import pytest
+import sap_mcp
+
+CFG = json.load(open(__file__.replace("test_sap_mcp.py", "config.example.json")))
+CFG["mask_fields"] = ["Supplier"]
+
+
+def make(handler, monkeypatch):
+    monkeypatch.setenv("SAP_COMM_USER", "u")
+    monkeypatch.setenv("SAP_COMM_PASSWORD", "p")
+    return sap_mcp.Sap(CFG, httpx.MockTransport(handler))
+
+
+def test_read_caps_top_masks_and_encodes(monkeypatch):
+    seen = {}
+
+    def h(req):
+        seen["url"] = req.url
+        return httpx.Response(200, json={"@odata.context": "x", "@odata.nextLink": "n",
+                                         "value": [{"PurchaseOrder": "1", "Supplier": "S", "@odata.etag": "e"}]})
+    out = make(h, monkeypatch).read("PurchaseOrderHeader", filter="PurchaseOrder eq '1'&$top=9999", top=5000)
+    assert seen["url"].params["$top"] == "101"  # capped at 100 by config, plus 1 probe row
+    assert seen["url"].params["$filter"] == "PurchaseOrder eq '1'&$top=9999"  # '&' stayed inside the value
+    assert out == {"count": 1, "has_more": True, "value": [{"PurchaseOrder": "1"}]}
+
+
+def test_rejects_unlisted_entity_and_bad_select(monkeypatch):
+    s = make(lambda r: httpx.Response(500), monkeypatch)
+    with pytest.raises(sap_mcp.SapError):
+        s.read("BusinessPartner")
+    with pytest.raises(sap_mcp.SapError):
+        s.read("SalesOrderHeader", select="SalesOrder;drop")
+
+
+def test_sap_error_message_no_secret(monkeypatch):
+    s = make(lambda r: httpx.Response(403, json={"error": {"message": {"value": "No authorization"}}}), monkeypatch)
+    with pytest.raises(sap_mcp.SapError, match="403: No authorization"):
+        s.read("SalesOrderHeader")
+
+
+def test_has_more_from_probe_row(monkeypatch):
+    rows = [{"SalesOrder": str(i)} for i in range(3)]
+    s = make(lambda r: httpx.Response(200, json={"value": rows}), monkeypatch)
+    out = s.read("SalesOrderHeader", top=2)
+    assert out["count"] == 2 and out["has_more"] is True
+
+
+def test_count_asks_for_count_only(monkeypatch):
+    seen = {}
+
+    def h(req):
+        seen["p"] = req.url.params
+        return httpx.Response(200, json={"@odata.count": 7, "value": []})
+    out = make(h, monkeypatch).count("SalesOrderHeader", "SalesOrder eq '1'")
+    assert out == {"count": 7}
+    assert seen["p"]["$top"] == "0" and seen["p"]["$count"] == "true" and seen["p"]["$filter"] == "SalesOrder eq '1'"
+    with pytest.raises(sap_mcp.SapError):
+        make(h, monkeypatch).count("Nope")
+
+
+def test_new_entities_are_in_config():
+    for e in ("SupplierInvoiceHeader", "SupplierInvoiceItem", "PurchaseOrderHistory", "PurchaseOrderChangeDocument",
+              "VendorAccountingItem", "SalesDocumentFlow", "FactoryCalendar"):
+        assert CFG["entities"][e]["keys"] and CFG["entities"][e]["max_top"] > 0

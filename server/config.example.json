@@ -1,0 +1,250 @@
+{
+  "service_url": "https://<tenant>-api.s4hana.cloud.sap/sap/opu/odata4/sap/zai_sb_logistics_read/srvd_a2x/sap/zai_sd_logistics_read/0001",
+  "user_env": "SAP_COMM_USER",
+  "password_env": "SAP_COMM_PASSWORD",
+  "default_top": 20,
+  "max_filter_length": 500,
+  "timeout_s": 30,
+  "mask_fields": [],
+  "entities": {
+    "PurchaseOrderHeader": {
+      "keys": [
+        "PurchaseOrder"
+      ],
+      "max_top": 100
+    },
+    "PurchaseOrderItem": {
+      "keys": [
+        "PurchaseOrder",
+        "PurchaseOrderItem"
+      ],
+      "max_top": 200
+    },
+    "PurchaseRequisitionItem": {
+      "keys": [
+        "PurchaseRequisition",
+        "PurchaseRequisitionItem"
+      ],
+      "max_top": 500
+    },
+    "SalesOrderHeader": {
+      "keys": [
+        "SalesOrder"
+      ],
+      "max_top": 100
+    },
+    "SalesOrderItem": {
+      "keys": [
+        "SalesOrder",
+        "SalesOrderItem"
+      ],
+      "max_top": 200
+    },
+    "MaterialDocumentItem": {
+      "keys": [
+        "MaterialDocumentYear",
+        "MaterialDocument",
+        "MaterialDocumentItem"
+      ],
+      "max_top": 500
+    },
+    "MaterialStock": {
+      "keys": [
+        "Material",
+        "Plant",
+        "StorageLocation",
+        "Batch",
+        "InventoryStockType",
+        "InventorySpecialStockType",
+        "MaterialBaseUnit"
+      ],
+      "max_top": 200
+    },
+    "SupplierInvoiceHeader": {
+      "keys": [
+        "SupplierInvoice",
+        "FiscalYear"
+      ],
+      "max_top": 200
+    },
+    "SupplierInvoiceItem": {
+      "keys": [
+        "SupplierInvoice",
+        "FiscalYear",
+        "SupplierInvoiceItem"
+      ],
+      "max_top": 500
+    },
+    "PurchaseOrderHistory": {
+      "keys": [
+        "PurchaseOrder",
+        "PurchaseOrderItem",
+        "AccountAssignmentNumber",
+        "PurchasingHistoryDocumentType",
+        "PurchasingHistoryDocumentYear",
+        "PurchasingHistoryDocument",
+        "PurchasingHistoryDocumentItem"
+      ],
+      "max_top": 500
+    },
+    "PurchaseOrderChangeDocument": {
+      "keys": [
+        "PurchaseOrder",
+        "ChangeDocument",
+        "ChangeDocObjectClass",
+        "DatabaseTable",
+        "ChangeDocTableKey",
+        "ChangeDocDatabaseTableField",
+        "ChangeDocItemChangeType"
+      ],
+      "max_top": 500
+    },
+    "VendorAccountingItem": {
+      "keys": [
+        "CompanyCode",
+        "AccountingDocument",
+        "FiscalYear",
+        "AccountingDocumentItem"
+      ],
+      "max_top": 500
+    },
+    "SalesDocumentFlow": {
+      "keys": [
+        "SalesDocument",
+        "SalesDocumentItem",
+        "DocRelationshipUUID"
+      ],
+      "max_top": 500
+    },
+    "FactoryCalendar": {
+      "keys": [
+        "FactoryCalendarID"
+      ],
+      "max_top": 50
+    }
+  },
+  "write": {
+    "_note": "Remove this block to disable write tools. Action paths are the ?mode= query of the HTTP service.",
+    "service_url": "https://<tenant>-api.s4hana.cloud.sap/sap/bc/http/sap/zai_http_tx",
+    "user_env": "SAP_WRITE_USER",
+    "password_env": "SAP_WRITE_PASSWORD",
+    "requested_by_env": "AI_SAP_REQUESTED_BY",
+    "validation_window_s": 600,
+    "timeout_s": 30,
+    "actions": {
+      "pr": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 20,
+        "aware": [
+          "This creates a REAL purchase requisition in SAP. The AI cannot change or delete it afterwards.",
+          "Depending on the release strategy, the PR may need approval before it can become a PO.",
+          "With an account assignment, the amount can commit budget if budget control is active.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the PR in SAP (Manage Purchase Requisitions) and check its release status.",
+          "If it needs release, ask the approver to release it.",
+          "If anything in the summary was wrong, tell your SAP key user; do not ask the AI to fix it."
+        ],
+        "header_map": {
+          "Type": "PurchaseRequisitionType",
+          "Description": "PurReqnDescription"
+        },
+        "item_map": {
+          "Plant": "Plant",
+          "Text": "PurchaseRequisitionItemText",
+          "Material": "Material",
+          "MaterialGroup": "MaterialGroup",
+          "Quantity": "RequestedQuantity",
+          "BaseUnit": "BaseUnit",
+          "Price": "PurchaseRequisitionPrice",
+          "Currency": "PurReqnItemCurrency",
+          "PurchasingGroup": "PurchasingGroup",
+          "PurchasingOrganization": "PurchasingOrganization",
+          "AccountAssignmentCategory": "AccountAssignmentCategory",
+          "DeliveryDate": "DeliveryDate"
+        },
+        "sub_item_map": {
+          "CostCenter": "CostCenter",
+          "GlAccount": "GLAccount",
+          "Quantity": "Quantity",
+          "BaseUnit": "BaseUnit"
+        },
+        "label": "Purchase requisition"
+      },
+      "po": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 20,
+        "header_map": {
+          "Type": "PurchaseOrderType",
+          "Supplier": "Supplier",
+          "CompanyCode": "CompanyCode",
+          "PurchasingOrganization": "PurchasingOrganization",
+          "PurchasingGroup": "PurchasingGroup",
+          "Currency": "DocumentCurrency"
+        },
+        "item_map": {
+          "Text": "PurchaseOrderItemText",
+          "Material": "Material",
+          "MaterialGroup": "MaterialGroup",
+          "Plant": "Plant",
+          "Quantity": "OrderQuantity",
+          "BaseUnit": "PurchaseOrderQuantityUnit",
+          "Price": "NetPriceAmount",
+          "PriceUnitQuantity": "NetPriceQuantity",
+          "Currency": "DocumentCurrency",
+          "AccountAssignmentCategory": "AccountAssignmentCategory",
+          "PurchaseRequisition": "PurchaseRequisition",
+          "PurchaseRequisitionItem": "PurchaseRequisitionItem"
+        },
+        "aware": [
+          "This creates a REAL purchase order in SAP. The AI cannot change or delete it afterwards.",
+          "The validation of a PO is a dry run that is rolled back; SAP can still reject it when it is saved. Check the result.",
+          "A PO commits budget and may be sent to the supplier by your SAP process; it may need release first.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the PO in SAP (Manage Purchase Orders) and check its release status.",
+          "If the PO must be sent to the supplier, ask the buyer to do it.",
+          "If anything in the summary was wrong, tell your SAP key user; do not ask the AI to fix it."
+        ],
+        "label": "Purchase order"
+      },
+      "gr": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 20,
+        "header_map": {
+          "MovementCode": "GoodsMovementCode",
+          "PostingDate": "PostingDate",
+          "DocumentDate": "DocumentDate",
+          "Text": "MaterialDocumentHeaderText"
+        },
+        "item_map": {
+          "MovementType": "GoodsMovementType",
+          "RefDocType": "GoodsMovementRefDocType",
+          "PurchaseOrder": "PurchaseOrder",
+          "PurchaseOrderItem": "PurchaseOrderItem",
+          "Material": "Material",
+          "Plant": "Plant",
+          "StorageLocation": "StorageLocation",
+          "Quantity": "QuantityInEntryUnit",
+          "BaseUnit": "EntryUnit"
+        },
+        "aware": [
+          "This posts a REAL goods receipt in SAP: stock and the PO history change. The AI cannot cancel it afterwards.",
+          "A goods receipt for a PO with account assignment books to the account, not to stock.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the material document in SAP (Display Material Document) and check the stock.",
+          "To undo it, ask the warehouse or buyer to cancel the material document in SAP.",
+          "If anything in the summary was wrong, tell your SAP key user; do not ask the AI to fix it."
+        ],
+        "label": "Goods receipt"
+      }
+    }
+  }
+}

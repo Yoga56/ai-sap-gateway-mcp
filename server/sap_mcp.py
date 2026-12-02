@@ -1,0 +1,149 @@
+"""MCP server: read-only logistics tools over the ZAI OData V4 service on SAP S/4HANA Cloud Public Edition.
+
+All behavior comes from the config file (path in AI_SAP_CONFIG). Credentials come from the
+environment variables named in the config, never from files.
+"""
+import json
+import os
+import re
+
+import httpx
+from mcp.server.fastmcp import FastMCP
+
+NAME_LIST = re.compile(r"^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$")
+ORDERBY = re.compile(r"^[A-Za-z0-9_]+( (asc|desc))?(,[A-Za-z0-9_]+( (asc|desc))?)*$")
+
+
+class SapError(Exception):
+    pass
+
+
+class Sap:
+    def __init__(self, cfg, transport=None):
+        self.entities = cfg["entities"]
+        self.default_top = cfg.get("default_top", 20)
+        self.max_filter_len = cfg.get("max_filter_length", 500)
+        self.mask = frozenset(cfg.get("mask_fields", []))  # set lookup, not list scan per row
+        self.client = httpx.Client(
+            base_url=cfg["service_url"].rstrip("/") + "/",
+            auth=(os.environ[cfg["user_env"]], os.environ[cfg["password_env"]]),
+            timeout=cfg.get("timeout_s", 30),
+            headers={"Accept": "application/json"},
+            transport=transport,
+        )
+
+    def list_entities(self):
+        return {n: {"keys": e.get("keys", []), "max_top": e["max_top"]} for n, e in self.entities.items()}
+
+    def read(self, entity, filter=None, select=None, orderby=None, top=None):
+        ent = self.entities.get(entity)
+        if ent is None:
+            raise SapError(f"Entity '{entity}' is not enabled. Enabled: {sorted(self.entities)}")
+        if select and not NAME_LIST.match(select):
+            raise SapError("select must be comma separated field names")
+        if orderby and not ORDERBY.match(orderby):
+            raise SapError("orderby must be 'Field [asc|desc]' comma separated")
+        if filter and len(filter) > self.max_filter_len:
+            raise SapError("filter too long")
+        n = max(1, min(top or self.default_top, ent["max_top"]))
+        params = {"$top": n + 1}  # one extra row tells us whether more exist; OData sends no nextLink for $top
+        for k, v in (("$filter", filter), ("$select", select), ("$orderby", orderby)):
+            if v:
+                params[k] = v
+        try:
+            r = self.client.get(entity, params=params)
+        except httpx.HTTPError as e:
+            raise SapError(f"SAP not reachable: {type(e).__name__}") from None
+        if r.status_code != 200:
+            msg = ""
+            try:
+                msg = r.json()["error"]["message"]
+                msg = msg["value"] if isinstance(msg, dict) else msg
+            except (ValueError, KeyError, TypeError):
+                pass
+            raise SapError(f"SAP returned {r.status_code}: {msg}")
+        body = r.json()
+        got = body.get("value", [])
+        rows = [{k: v for k, v in row.items() if k not in self.mask and not k.startswith("@")}
+                for row in got[:n]]
+        return {"count": len(rows), "has_more": len(got) > n or "@odata.nextLink" in body, "value": rows}
+
+
+def _count(self, entity, filter=None):
+    """Number of rows that match, without reading them ($count=true, $top=0)."""
+    if entity not in self.entities:
+        raise SapError(f"Entity '{entity}' is not enabled. Enabled: {sorted(self.entities)}")
+    if filter and len(filter) > self.max_filter_len:
+        raise SapError("filter too long")
+    params = {"$count": "true", "$top": 0, **({"$filter": filter} if filter else {})}
+    try:
+        r = self.client.get(entity, params=params)
+    except httpx.HTTPError as e:
+        raise SapError(f"SAP not reachable: {type(e).__name__}") from None
+    if r.status_code != 200:
+        raise SapError(f"SAP returned {r.status_code}")
+    return {"count": r.json().get("@odata.count")}
+
+
+Sap.count = _count
+
+
+def build(cfg, transport=None, write_transport=None):
+    sap = Sap(cfg, transport)
+    mcp = FastMCP("sap-logistics-read")
+
+    @mcp.tool()
+    def sap_list_entities() -> dict:
+        """List the SAP entities this server can read, with their keys and row cap."""
+        return sap.list_entities()
+
+    @mcp.tool()
+    def sap_read(entity: str, filter: str = "", select: str = "", orderby: str = "", top: int = 0) -> dict:
+        """Read rows from an enabled SAP entity (OData V4). filter uses OData syntax,
+        e.g. "PurchaseOrder eq '4500000001'". Use sap_list_entities first."""
+        try:
+            return sap.read(entity, filter or None, select or None, orderby or None, top or None)
+        except SapError as e:
+            return {"error": str(e)}
+
+    @mcp.tool()
+    def sap_count(entity: str, filter: str = "") -> dict:
+        """Count the rows of an enabled SAP entity that match a filter, without reading them. Use it to size a
+        read before paging, e.g. to know if the row cap would hide rows."""
+        try:
+            return sap.count(entity, filter or None)
+        except SapError as e:
+            return {"error": str(e)}
+
+    if "write" in cfg:  # write tools exist only when the config enables them
+        import sap_write
+        writer = sap_write.Writer(cfg, write_transport)
+
+        def run(fn, action, header, items):
+            try:
+                return fn(action.lower(), header, items)
+            except sap_write.WriteError as e:
+                return {"error": str(e)}
+
+        @mcp.tool()
+        def sap_validate(action: str, items: list[dict], header: dict | None = None) -> dict:
+            """Dry run of a document (action 'pr' purchase requisition, 'po' purchase order, 'gr' goods receipt for a PO). SAP checks the data and
+            NOTHING is created. Returns a briefing: what would be created, SAP messages, what the user must be aware of
+            and what the user must do. Show the briefing to the user in plain words. header and items use the field
+            names of the config write.actions.<action> (header_map, item_map); an item may have SubItems
+            (for a PR: cost center and G/L account lines)."""
+            return run(writer.validate, action, header or {}, items)
+
+        @mcp.tool()
+        def sap_create(action: str, items: list[dict], header: dict | None = None) -> dict:
+            """CREATES A REAL document in SAP. Only call it after sap_validate passed with exactly the same data and
+            the user has seen the briefing. The client asks the user to confirm this call. Afterwards tell the user
+            the document number, what to be aware of and what to do next."""
+            return run(writer.create, action, header or {}, items)
+
+    return mcp, sap
+
+
+if __name__ == "__main__":
+    with open(os.environ.get("AI_SAP_CONFIG", "config.json")) as f:
+        build(json.load(f))[0].run()
