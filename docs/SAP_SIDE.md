@@ -18,3 +18,6 @@ The MCP server only talks to two endpoints. Both are built in the private repo *
 6. Health check: a GET on the write `service_url` returns `{"Status":"OK"}`.
 
 Details and the reasons behind each step are in the SAP repo (`docs/STEP_1C_ADT.md`, `docs/TRANSACTION_SUPPORT.md`).
+
+## Clearing and journal entry post (SOAP, no ABAP)
+These two actions call SAP-delivered SOAP services. In Fiori create a communication arrangement for scenario **SAP_COM_0002 (Finance - Posting Integration)** with the same communication system and user, then set `write.soap_base_url` (`https://<tenant>-api.s4hana.cloud.sap/sap/bc/srt/scs_ext/sap`), the two `endpoint` values, `chart_of_accounts` and the limits in `server/config.json`. Reading cleared items back uses the read entity `VendorAccountingItem`.

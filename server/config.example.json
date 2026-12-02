@@ -212,7 +212,7 @@
         ],
         "label": "Purchase order"
       },
-      "gr": {
+      "gm": {
         "validate": "?mode=validate",
         "create": "?mode=create",
         "max_items": 20,
@@ -224,28 +224,267 @@
         },
         "item_map": {
           "MovementType": "GoodsMovementType",
-          "RefDocType": "GoodsMovementRefDocType",
-          "PurchaseOrder": "PurchaseOrder",
-          "PurchaseOrderItem": "PurchaseOrderItem",
           "Material": "Material",
           "Plant": "Plant",
           "StorageLocation": "StorageLocation",
           "Quantity": "QuantityInEntryUnit",
-          "BaseUnit": "EntryUnit"
+          "BaseUnit": "EntryUnit",
+          "CostCenter": "CostCenter",
+          "GlAccount": "GLAccount",
+          "IssuingOrReceivingPlant": "IssuingOrReceivingPlant",
+          "ManufacturingOrder": "ManufacturingOrder",
+          "ManufacturingOrderItem": "ManufacturingOrderItem",
+          "RefDocType": "GoodsMovementRefDocType",
+          "PurchaseOrder": "PurchaseOrder",
+          "PurchaseOrderItem": "PurchaseOrderItem"
         },
         "aware": [
-          "This posts a REAL goods receipt in SAP: stock and the PO history change. The AI cannot cancel it afterwards.",
+          "This posts a REAL goods movement in SAP (goods receipt for a PO, goods issue, scrap, transfer): stock and values change, and the PO history changes for a receipt. The AI cannot undo it except with the cancel action, which needs your confirmation again.",
+          "Ask the user for the movement type, plant and storage location; never guess them. If a PO item has no storage location, the user must name one.",
+          "PostingDate must be in an open posting period.",
           "A goods receipt for a PO with account assignment books to the account, not to stock.",
-          "If the PO item has no storage location, ask the user which one to use. Do not guess it from past receipts or stock.",
           "SAP shows the gateway user as creator; the real requester is stored in the gateway request log."
         ],
         "todo": [
           "Open the material document in SAP (Display Material Document) and check the stock.",
-          "To undo it, ask the warehouse or buyer to cancel the material document in SAP.",
-          "If anything in the summary was wrong, tell your SAP key user; do not ask the AI to fix it."
+          "If anything in the summary was wrong, tell your SAP key user or ask for a cancel."
         ],
-        "label": "Goods receipt"
+        "label": "Goods movement"
+      },
+      "cancel": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 0,
+        "header_map": {
+          "MaterialDocument": "MaterialDocument",
+          "MaterialDocumentYear": "MaterialDocumentYear",
+          "PostingDate": "PostingDate"
+        },
+        "item_map": {},
+        "aware": [
+          "This CANCELS a REAL material document in SAP: a reversal document is posted and stock and values change back. It cannot be undone by the AI.",
+          "Only documents created through this gateway can be cancelled. Use a PostingDate in an open posting period.",
+          "SAP shows the gateway user as creator of the reversal; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the reversal material document in SAP and check the stock.",
+          "If anything was wrong, tell your SAP key user."
+        ],
+        "label": "Cancel material document"
+      },
+      "clear": {
+        "transport": "soap",
+        "endpoint": "journalentrybulkclearingreques",
+        "soap_action": "http://sap.com/xi/SAPSCORE/SFIN/JournalEntryBulkClearingRequest_In/JournalEntryBulkClearingRequest_InRequest",
+        "max_items": 20,
+        "company_codes": [
+          "M100"
+        ],
+        "account_types": [
+          "K",
+          "D"
+        ],
+        "allow_gl_items": true,
+        "chart_of_accounts": "YCOA",
+        "defaults": {
+          "AccountingDocumentType": "SA"
+        },
+        "header_fields": [
+          "CompanyCode",
+          "AccountingDocumentType",
+          "DocumentDate",
+          "PostingDate",
+          "CurrencyCode",
+          "DocumentHeaderText",
+          "ReferenceDocument"
+        ],
+        "header_required": [
+          "CompanyCode",
+          "AccountingDocumentType",
+          "DocumentDate",
+          "PostingDate",
+          "CurrencyCode"
+        ],
+        "apar_fields": [
+          "AccountType",
+          "APARAccount",
+          "FiscalYear",
+          "AccountingDocument",
+          "AccountingDocumentItem"
+        ],
+        "apar_required": [
+          "AccountType",
+          "APARAccount",
+          "FiscalYear",
+          "AccountingDocument",
+          "AccountingDocumentItem"
+        ],
+        "gl_fields": [
+          "GLAccount",
+          "FiscalYear",
+          "AccountingDocument",
+          "AccountingDocumentItem"
+        ],
+        "gl_required": [
+          "GLAccount",
+          "FiscalYear",
+          "AccountingDocument",
+          "AccountingDocumentItem"
+        ],
+        "verify": {
+          "entities": {
+            "K": "VendorAccountingItem",
+            "D": "CustomerAccountingItem",
+            "S": "GLAccountItem"
+          },
+          "tries": 5,
+          "wait_s": 3
+        },
+        "aware": [
+          "This CLEARS real open items in SAP: they become cleared and a clearing document is posted. The AI cannot undo it.",
+          "Clearing runs asynchronously in SAP: the request is accepted first and processed afterwards. The check after sending shows whether the items are cleared yet.",
+          "Only the items of the request are cleared; SAP rejects it when the items do not balance or cannot be cleared together.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log.",
+          "Supplier, customer and G/L account items can be checked before and after sending, once the read entities CustomerAccountingItem and GLAccountItem are exposed; without them the item is sent unchecked."
+        ],
+        "todo": [
+          "Open the clearing document or the open items in SAP (Manage Supplier/Customer Line Items, G/L Line Items) and check the result.",
+          "If anything was wrong, tell your SAP key user; do not ask the AI to fix it."
+        ],
+        "label": "Clearing of open items"
+      },
+      "je": {
+        "transport": "soap",
+        "endpoint": "journalentrycreaterequestconfi",
+        "soap_action": "http://sap.com/xi/SAPSCORE/SFIN/JournalEntryCreateRequestConfirmation_In/JournalEntryCreateRequestConfirmation_InRequest",
+        "max_items": 20,
+        "company_codes": [
+          "M100"
+        ],
+        "gl_accounts": [],
+        "max_amount": 1000000,
+        "chart_of_accounts": "YCOA",
+        "defaults": {
+          "BusinessTransactionType": "RFBU",
+          "OriginalReferenceDocumentType": "BKPFF",
+          "AccountingDocumentType": "SA"
+        },
+        "header_fields": [
+          "CompanyCode",
+          "AccountingDocumentType",
+          "DocumentDate",
+          "PostingDate",
+          "DocumentHeaderText",
+          "Reference1InDocumentHeader",
+          "ReversalReason",
+          "ReversalDate",
+          "BusinessTransactionType",
+          "OriginalReferenceDocumentType"
+        ],
+        "header_required": [
+          "CompanyCode",
+          "AccountingDocumentType",
+          "DocumentDate",
+          "PostingDate",
+          "BusinessTransactionType",
+          "OriginalReferenceDocumentType"
+        ],
+        "gl_fields": [
+          "GLAccount",
+          "TaxCode",
+          "Amount",
+          "Currency",
+          "DebitCreditCode",
+          "DocumentItemText",
+          "AssignmentReference"
+        ],
+        "gl_required": [
+          "GLAccount",
+          "Amount",
+          "Currency",
+          "DebitCreditCode"
+        ],
+        "creditor_fields": [
+          "Creditor",
+          "Amount",
+          "Currency",
+          "DebitCreditCode",
+          "DocumentItemText",
+          "AssignmentReference"
+        ],
+        "creditor_required": [
+          "Creditor",
+          "Amount",
+          "Currency",
+          "DebitCreditCode"
+        ],
+        "aware": [
+          "This POSTS a REAL journal entry in SAP: ledgers and balances change. The AI cannot change or reverse it.",
+          "There is no dry run: the gateway checks that the entry balances and respects the limits, but SAP can still reject it when it is posted. Check the result.",
+          "Debit is S and credit is H. Amounts are external amounts (1000 IDR means 1000), always above 0.",
+          "The posting date must be in an open posting period; the G/L accounts and company code must exist.",
+          "SAP shows the gateway user as creator; the real requester is stored in the gateway request log.",
+          "Line types: G/L account (GLAccount), supplier (Creditor), customer (Debtor) and tax (TaxCode + TaxBaseAmount + Amount). Tax lines count in the balance: the tax amount must be entered by the user, SAP does not add it. A TaxCode on a G/L line lets SAP derive the tax instead."
+        ],
+        "todo": [
+          "Open the journal entry in SAP (Display Journal Entry) and check the lines.",
+          "To undo it, ask your SAP key user to reverse it in SAP, or use the reverse action when it is available.",
+          "If anything in the summary was wrong, tell your SAP key user."
+        ],
+        "label": "Journal entry",
+        "debtor_fields": [
+          "Debtor",
+          "Amount",
+          "Currency",
+          "DebitCreditCode",
+          "DocumentItemText",
+          "AssignmentReference"
+        ],
+        "debtor_required": [
+          "Debtor",
+          "Amount",
+          "Currency",
+          "DebitCreditCode"
+        ],
+        "tax_fields": [
+          "TaxCode",
+          "TaxBaseAmount",
+          "Amount",
+          "Currency",
+          "DebitCreditCode"
+        ],
+        "tax_required": [
+          "TaxCode",
+          "TaxBaseAmount",
+          "Amount",
+          "Currency",
+          "DebitCreditCode"
+        ]
+      },
+      "reverseje": {
+        "validate": "?mode=validate",
+        "create": "?mode=create",
+        "max_items": 0,
+        "header_map": {
+          "CompanyCode": "CompanyCode",
+          "FiscalYear": "FiscalYear",
+          "AccountingDocument": "AccountingDocument",
+          "PostingDate": "PostingDate",
+          "ReversalReason": "ReversalReason"
+        },
+        "item_map": {},
+        "aware": [
+          "This REVERSES a REAL journal entry in SAP: a reversal document is posted and the balances change back. The AI cannot undo it.",
+          "Only journal entries posted through this gateway can be reversed here. The posting date must be in an open posting period.",
+          "SAP shows the gateway user as creator of the reversal; the real requester is stored in the gateway request log."
+        ],
+        "todo": [
+          "Open the reversal journal entry in SAP (Display Journal Entry) and check it.",
+          "If anything was wrong, tell your SAP key user."
+        ],
+        "label": "Reverse journal entry"
       }
-    }
+    },
+    "soap_base_url": "https://<tenant>-api.s4hana.cloud.sap/sap/bc/srt/scs_ext/sap"
   }
 }

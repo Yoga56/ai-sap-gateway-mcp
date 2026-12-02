@@ -88,7 +88,7 @@ def _count(self, entity, filter=None):
 Sap.count = _count
 
 
-def build(cfg, transport=None, write_transport=None):
+def build(cfg, transport=None, write_transport=None, soap_transport=None):
     sap = Sap(cfg, transport)
     mcp = FastMCP("sap-logistics-read")
 
@@ -117,7 +117,7 @@ def build(cfg, transport=None, write_transport=None):
 
     if "write" in cfg:  # write tools exist only when the config enables them
         import sap_write
-        writer = sap_write.Writer(cfg, write_transport)
+        writer = sap_write.Writer(cfg, write_transport, reader=sap, soap_transport=soap_transport)
 
         def run(fn, action, header, items):
             try:
@@ -126,20 +126,29 @@ def build(cfg, transport=None, write_transport=None):
                 return {"error": str(e)}
 
         @mcp.tool()
-        def sap_validate(action: str, items: list[dict], header: dict | None = None) -> dict:
-            """Dry run of a document (action 'pr' purchase requisition, 'po' purchase order, 'gr' goods receipt for a PO). SAP checks the data and
+        def sap_validate(action: str, items: list[dict] | None = None, header: dict | None = None) -> dict:
+            """Dry run of a document (action 'pr' purchase requisition, 'po' purchase order, 'gm' goods movement: goods receipt for a PO (movement 101), issue, scrap, transfer, 'cancel' cancel a material document, 'reverseje' reverse a journal entry (both: header fields only, no items), 'clear' clear open vendor items, 'je' post a G/L journal entry). SAP checks the data and
             NOTHING is created. Returns a briefing: what would be created, SAP messages, what the user must be aware of
             and what the user must do. Show the briefing to the user in plain words. header and items use the field
             names of the config write.actions.<action> (header_map, item_map); an item may have SubItems
             (for a PR: cost center and G/L account lines)."""
-            return run(writer.validate, action, header or {}, items)
+            return run(writer.validate, action, header or {}, items or [])
 
         @mcp.tool()
-        def sap_create(action: str, items: list[dict], header: dict | None = None) -> dict:
+        def sap_clear_check(items: list[dict], header: dict | None = None) -> dict:
+            """Read-only: is each item of a clearing request cleared now? Use the same header and items as for action 'clear'.
+            Clearing runs asynchronously in SAP, so call this after sap_create to confirm the items are cleared."""
+            try:
+                return writer.clear_check(header or {}, items)
+            except sap_write.WriteError as e:
+                return {"error": str(e)}
+
+        @mcp.tool()
+        def sap_create(action: str, items: list[dict] | None = None, header: dict | None = None) -> dict:
             """CREATES A REAL document in SAP. Only call it after sap_validate passed with exactly the same data and
             the user has seen the briefing. The client asks the user to confirm this call. Afterwards tell the user
             the document number, what to be aware of and what to do next."""
-            return run(writer.create, action, header or {}, items)
+            return run(writer.create, action, header or {}, items or [])
 
     return mcp, sap
 

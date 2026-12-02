@@ -5,7 +5,8 @@ MCP server that lets an AI client (Claude Code, Claude Desktop, any MCP client) 
 | Tool | What it does |
 |---|---|
 | `sap_list_entities`, `sap_read`, `sap_count` | Read-only queries on released logistics data (purchase orders, requisitions, sales orders, material documents, stock, invoices, ...). The entity list, key fields and row limits come from `server/config.json`. |
-| `sap_validate(action, items, header)` | Dry run of a write (`pr` purchase requisition, `po` purchase order, `gr` goods receipt). Nothing is created. |
+| `sap_validate(action, items, header)` | Dry run of a write (`pr` purchase requisition, `po` purchase order, `gm` goods movement, `cancel`). Nothing is created. |
+| `sap_clear_check(items, header)` | Read-only: are the items of a clearing request cleared now? |
 | `sap_create(action, items, header)` | Creates the real document, only after a passing validate of the same data within 10 minutes. The client must ask you to confirm. |
 
 The SAP side (OData read service, HTTP write handler, communication scenarios, authorizations) is in the private repo **Yoga56/ai-sap-gateway**. This repo is only the MCP server. Read [docs/SAP_SIDE.md](docs/SAP_SIDE.md) first to see what must exist in the tenant.
@@ -30,7 +31,11 @@ Tools: `sap_list_entities` (what exists and its keys), `sap_read` (filter, selec
 |---|---|---|---|
 | `pr` | Purchase requisition | `Type`, `Description` | `Plant`, `Text`, `Material`, `MaterialGroup`, `Quantity`, `BaseUnit`, `Price`, `Currency`, `PurchasingGroup`, `PurchasingOrganization`, `AccountAssignmentCategory`, `DeliveryDate`; sub-items `CostCenter`, `GlAccount`, `Quantity`, `BaseUnit` |
 | `po` | Purchase order | `Type`, `Supplier`, `CompanyCode`, `PurchasingOrganization`, `PurchasingGroup`, `Currency` | `Text`, `Material`, `MaterialGroup`, `Plant`, `Quantity`, `BaseUnit`, `Price`, `PriceUnitQuantity`, `Currency`, `AccountAssignmentCategory`, `PurchaseRequisition`, `PurchaseRequisitionItem` (a PO can point at a PR) |
-| `gr` | Goods receipt for a PO | `MovementCode`, `PostingDate`, `DocumentDate`, `Text` | `MovementType`, `RefDocType`, `PurchaseOrder`, `PurchaseOrderItem`, `Material`, `Plant`, `StorageLocation`, `Quantity`, `BaseUnit` |
+| `gm` | Goods movement: goods receipt for a PO (101), goods issue (201, 261), scrap (551), transfer (311, 301), receipt without PO (501). Allowed types are set in `ZAI_CFG`. Needs the newer SAP handler for types other than 101. | `MovementCode` (01 receipt for PO, 03 issue, 04 transfer, 05 other receipt), `PostingDate`, `DocumentDate`, `Text` | `MovementType`, `RefDocType`, `PurchaseOrder`, `PurchaseOrderItem`, `Material`, `Plant`, `StorageLocation`, `Quantity`, `BaseUnit`, `IssuingOrReceivingPlant`, `CostCenter`, `GlAccount`, `ManufacturingOrder`, `ManufacturingOrderItem` |
+| `cancel` | Cancel (reverse) a material document created through the gateway. No items. Needs the newer SAP handler. | `MaterialDocument`, `MaterialDocumentYear`, `PostingDate` (open period) | none |
+| `clear` | Clear open supplier, customer and G/L items (open item clearing) through SAP's SOAP service. Asynchronous: after sending, the gateway reads the items until they show as cleared. `sap_clear_check` re-checks later. | `CompanyCode`, `AccountingDocumentType`, `DocumentDate`, `PostingDate`, `CurrencyCode`, `DocumentHeaderText`, `ReferenceDocument` | `AccountType`, `APARAccount`, `FiscalYear`, `AccountingDocument`, `AccountingDocumentItem` (`AccountType` K or D; G/L items have `GLAccount` instead of `AccountType`/`APARAccount`) |
+| `je` | Post a journal entry (G/L, supplier, customer and tax lines) through SAP's SOAP service. Must balance; returns the document number. | `CompanyCode`, `AccountingDocumentType`, `DocumentDate`, `PostingDate`, `DocumentHeaderText`, `Reference1InDocumentHeader`, `ReversalReason`, `ReversalDate` | `GLAccount` (optional `TaxCode`), `Creditor`, `Debtor`, or a tax line (`TaxCode`, `TaxBaseAmount`, `Amount`); `Amount`, `Currency`, `DebitCreditCode` (S debit, H credit), `DocumentItemText`, `AssignmentReference` |
+| `reverseje` | Reverse a journal entry posted through the gateway. No items. Needs the newer SAP handler. | `CompanyCode`, `FiscalYear`, `AccountingDocument`, `PostingDate`, `ReversalReason` | none |
 
 How a write behaves:
 - `sap_validate` is a dry run: SAP checks the data and nothing is kept. `sap_create` only works after a passing validate of the same data (within 10 minutes).
@@ -40,7 +45,7 @@ How a write behaves:
 - Supplier, PR and item numbers may be sent without leading zeros; units as `PC`, dates as `2026-11-30`.
 
 ### Not supported
-Change or delete of any document, cancel or reverse of a goods receipt (do it in SAP), supplier invoice, journal entry, billing and delivery actions, goods issue and transfer postings. See `docs/TRANSACTION_SUPPORT.md` in the SAP repo for the plan.
+Change or delete of any document, cancelling PRs, POs or documents not created through the gateway, supplier invoice, billing and delivery actions,. See `docs/TRANSACTION_SUPPORT.md` in the SAP repo for the plan.
 
 ## Install, step by step
 
@@ -88,7 +93,7 @@ You need: Python 3.10+, an SAP tenant with the SAP side set up, and the communic
 ## Writing safely
 
 - `sap_validate` first, always. It does not create anything. Some rules (closed posting period, missing storage location) only fail at save; then `sap_create` returns the SAP message (class, number, variables) and nothing is posted.
-- Send external values: units as `PC`, dates as `2026-11-30`, numbers like supplier `1000042` (the server pads ALPHA fields). Goods receipt: PostingDate in an open period; StorageLocation when the PO item has none (ask the user which one; do not guess).
+- Send external values: units as `PC`, dates as `2026-11-30`, numbers like supplier `1000042` (the server pads ALPHA fields). Goods movements: PostingDate in an open period; StorageLocation when the PO item has none (ask the user which one; do not guess).
 - Created documents are real. The AI cannot change, cancel or delete them. The result tells the AI what to brief you on. `docs/` in the SAP repo lists what is supported.
 - Config changes (limits, allowed fields) for the SAP handler live in the SAP table `ZAI_CFG`, not here.
 

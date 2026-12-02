@@ -85,12 +85,31 @@ def test_message_class_and_number_are_shown(monkeypatch):
     assert w.validate("pr", {}, [ITEM])["sap_messages"] == ["E: No auth [ME 100; M_BANF_WRK]"]
 
 
-def test_goods_receipt_maps_fields_and_has_no_price_in_briefing(monkeypatch):
+def test_goods_movement_receipt_maps_fields_and_has_no_price_in_briefing(monkeypatch):
     w = make(monkeypatch)
     item = {"MovementType": "101", "RefDocType": "B", "PurchaseOrder": "4500000625", "PurchaseOrderItem": "10",
             "Plant": "M110", "Quantity": "1", "BaseUnit": "PC"}
-    v = w.validate("gr", {"MovementCode": "01", "PostingDate": "2026-12-02"}, [item])
-    assert v["ok"] and v["will_be_or_was"][0] == "Goods receipt" and "price" not in v["will_be_or_was"][1]
+    v = w.validate("gm", {"MovementCode": "01", "PostingDate": "2026-12-02"}, [item])
+    assert v["ok"] and v["will_be_or_was"][0] == "Goods movement" and "price" not in v["will_be_or_was"][1]
     body = json.loads([c[3] for c in CALLS if c[0] == "POST"][0])
-    assert body["Action"] == "GR" and {"Name": "GoodsMovementCode", "Value": "01"} in body["Header"]
+    assert body["Action"] == "GM" and {"Name": "GoodsMovementCode", "Value": "01"} in body["Header"]
     assert {"Name": "QuantityInEntryUnit", "Value": "1"} in body["Items"][0]["Fields"]
+
+
+def test_cancel_has_no_items_and_shows_the_document(monkeypatch):
+    w = make(monkeypatch)
+    v = w.validate("cancel", {"MaterialDocument": "5000000845", "MaterialDocumentYear": "2026", "PostingDate": "2026-11-30"}, [])
+    assert v["ok"] and "5000000845" in " ".join(v["will_be_or_was"])
+    with pytest.raises(sap_write.WriteError, match="no items"):
+        w.validate("cancel", {"MaterialDocument": "5000000845"}, [ITEM])
+    c = w.create("cancel", {"MaterialDocument": "5000000845", "MaterialDocumentYear": "2026", "PostingDate": "2026-11-30"}, [])
+    assert "CREATED" in c["status"] and any("CANCELS" in m for m in c["be_aware"])
+
+
+def test_reverse_journal_entry_has_no_items(monkeypatch):
+    w = make(monkeypatch)
+    h = {"CompanyCode": "M100", "FiscalYear": "2026", "AccountingDocument": "100000321", "PostingDate": "2026-11-30", "ReversalReason": "01"}
+    v = w.validate("reverseje", h, [])
+    assert v["ok"] and "100000321" in " ".join(v["will_be_or_was"])
+    c = w.create("reverseje", h, [])
+    assert "CREATED" in c["status"] and any("REVERSES" in m for m in c["be_aware"])
