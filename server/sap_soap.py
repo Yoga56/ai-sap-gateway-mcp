@@ -6,8 +6,8 @@ The SOAP actions are SAP-delivered inbound SOAP services of communication scenar
 not RAP business objects, so the Python server calls them itself with the same communication user.
 Everything that varies (endpoint, limits, allowed company codes and accounts, defaults) comes from the action's config block.
 
-Unverified against a live tenant: the exact element names follow the API reference on the SAP Business Accelerator Hub, the
-child elements are sent unqualified (as in SAP's own samples), and the response is read generically.
+Checked on 2 Dec 2026 against the WSDLs of the tenant (docs/wsdl): endpoints, SOAPAction, namespaces, element names and the strict element order (a generated request validates against the schema). Child elements are unqualified, as the schema says. Not run against SAP yet; the response is read
+generically (its element names match the WSDL).
 """
 import time
 import xml.etree.ElementTree as ET
@@ -279,7 +279,8 @@ class Soap:
         for f in ("CompanyCode", "AccountingDocumentType", "DocumentDate", "PostingDate", "CurrencyCode", "DocumentHeaderText", "ReferenceDocument"):
             if h.get(f):
                 _el(je, f, h[f])
-        for it in clean["items"]:
+        # the WSDL sequence has all GLItems before the APARItems (checked against the WSDL)
+        for it in sorted(clean["items"], key=lambda i: "AccountType" in i):
             if "AccountType" in it:
                 e = _el(je, "APARItems")
                 for f in ("AccountType", "APARAccount", "FiscalYear", "AccountingDocument"):
@@ -302,14 +303,19 @@ class Soap:
         je = _el(msg, "JournalEntry")
         _el(je, "OriginalReferenceDocumentType", h["OriginalReferenceDocumentType"])
         _el(je, "BusinessTransactionType", h["BusinessTransactionType"])
-        for f in ("AccountingDocumentType", "DocumentHeaderText", "Reference1InDocumentHeader", "ReversalReason", "ReversalDate"):
+        # element order follows the WSDL sequence (the schema is strict about it)
+        for f in ("AccountingDocumentType", "DocumentHeaderText", "ReversalReason", "ReversalDate"):
             if h.get(f):
                 _el(je, f, h[f])
         _el(je, "CreatedByUser", self.user)
-        for f in ("CompanyCode", "DocumentDate", "PostingDate"):
-            _el(je, f, h[f])
-        tag = {"gl": "Item", "creditor": "CreditorItem", "debtor": "DebtorItem", "tax": "ProductTaxItem"}
-        for n, it in enumerate(clean["items"], 1):
+        for f in ("CompanyCode", "DocumentDate", "PostingDate", "Reference1InDocumentHeader"):
+            if h.get(f):
+                _el(je, f, h[f])
+        tag = {"gl": "Item", "debtor": "DebtorItem", "creditor": "CreditorItem", "tax": "ProductTaxItem"}
+        order = list(tag)
+        # item numbers follow the request order; the XML groups the lines by type as the WSDL requires
+        numbered = sorted(enumerate(clean["items"], 1), key=lambda p: order.index(self._je_kind(p[1])))
+        for n, it in numbered:
             kind = self._je_kind(it)
             e = _el(je, tag[kind])
             _el(e, "ReferenceDocumentItem", n)
