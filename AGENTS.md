@@ -24,6 +24,7 @@ Goal: get the `sap-logistics` MCP server running for the user. Follow the steps 
    On other systems they set `SAP_COMM_PASSWORD` in the environment that starts the client; do not set it for them.
 6. Smoke test, only after step 5 is confirmed: `SAP_COMM_USER=<user> .venv/bin/python server/smoke.py server/config.json` with the password coming from the environment or Keychain through `server/run.sh` (do not put it on the command line). Expect `OK` for every entity. Report any `FAIL` with its message; 401 means wrong credentials or inactive arrangement, 403 means missing authorizations.
 7. Register the server: `claude mcp add sap-logistics -e SAP_COMM_USER=<user> -- <absolute path>/server/run.sh`, or copy `.mcp.json.example` to `.mcp.json` and fix the path. Tell the user to restart the client and approve the server.
+   Other clients (for example Antigravity): they take the same `mcpServers` entry as `.mcp.json.example` (`command` = absolute path of `server/run.sh`, `env` with `SAP_COMM_USER`). Add it in the client's MCP settings (its raw MCP config), not in a repo file; do not put the password there. Tested: an Antigravity agent installed this and read all 14 entities. The settings screen differs per client and per version, so if you cannot find it, ask the user to open it.
 8. After the restart, verify with `sap_list_entities`, then `sap_count` on one entity. For write: one `sap_validate` with the user's own sample data; show them the result and stop.
 
 ## Report at the end
