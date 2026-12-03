@@ -25,7 +25,8 @@
         "PurchaseRequisition",
         "PurchaseRequisitionItem"
       ],
-      "max_top": 500
+      "max_top": 500,
+      "select": "PurchaseRequisition,PurchaseRequisitionItem,PurchaseRequisitionType,PurchaseRequisitionItemText,Material,Plant,RequestedQuantity,BaseUnit,DeliveryDate,Supplier,PurchaseRequisitionPrice,PurReqnItemCurrency,ProcessingStatus,ReleaseIsNotCompleted,IsDeleted,IsClosed,PurchasingDocument,CreatedByUser,CreationDate"
     },
     "SalesOrderHeader": {
       "keys": [
@@ -65,7 +66,8 @@
         "SupplierInvoice",
         "FiscalYear"
       ],
-      "max_top": 200
+      "max_top": 200,
+      "select": "SupplierInvoice,FiscalYear,CompanyCode,DocumentDate,PostingDate,SupplierInvoiceIDByInvcgParty,InvoicingParty,IsInvoice,DocumentCurrency,InvoiceGrossAmount,SupplierInvoiceStatus,CreatedByUser,ReverseDocument,PaymentTerms"
     },
     "SupplierInvoiceItem": {
       "keys": [
@@ -73,7 +75,8 @@
         "FiscalYear",
         "SupplierInvoiceItem"
       ],
-      "max_top": 500
+      "max_top": 500,
+      "select": "SupplierInvoice,FiscalYear,SupplierInvoiceItem,PurchaseOrder,PurchaseOrderItem,Plant,PurchaseOrderItemMaterial,PurchaseOrderQuantityUnit,QuantityInPurchaseOrderUnit,DocumentCurrency,SupplierInvoiceItemAmount,DebitCreditCode,SuplrInvcItemHasPriceVariance,SuplrInvcItemHasQtyVariance"
     },
     "PurchaseOrderHistory": {
       "keys": [
@@ -85,7 +88,8 @@
         "PurchasingHistoryDocument",
         "PurchasingHistoryDocumentItem"
       ],
-      "max_top": 500
+      "max_top": 500,
+      "select": "PurchaseOrder,PurchaseOrderItem,AccountAssignmentNumber,PurchasingHistoryDocumentType,PurchasingHistoryDocumentYear,PurchasingHistoryDocument,PurchasingHistoryDocumentItem,PurchasingHistoryCategory,GoodsMovementType,PostingDate,DebitCreditCode,Quantity,PurchaseOrderQuantityUnit,PurchaseOrderAmount,Currency"
     },
     "PurchaseOrderChangeDocument": {
       "keys": [
@@ -97,7 +101,8 @@
         "ChangeDocDatabaseTableField",
         "ChangeDocItemChangeType"
       ],
-      "max_top": 500
+      "max_top": 500,
+      "select": "PurchaseOrder,ChangeDocument,ChangeDocObjectClass,DatabaseTable,ChangeDocTableKey,ChangeDocDatabaseTableField,ChangeDocItemChangeType,CreatedByUser,CreationDate,ChangeDocPreviousFieldValue,ChangeDocNewFieldValue"
     },
     "VendorAccountingItem": {
       "keys": [
@@ -106,7 +111,8 @@
         "FiscalYear",
         "AccountingDocumentItem"
       ],
-      "max_top": 500
+      "max_top": 500,
+      "select": "CompanyCode,AccountingDocument,FiscalYear,AccountingDocumentItem,Supplier,DebitCreditCode,PostingDate,NetDueDate,ClearingDate,ClearingAccountingDocument,PaymentBlockingReason,PurchasingDocument,TransactionCurrency,AmountInTransactionCurrency,CompanyCodeCurrency,AmountInCompanyCodeCurrency"
     },
     "SalesDocumentFlow": {
       "keys": [
@@ -168,7 +174,8 @@
       "keys": [
         "SalesDocument"
       ],
-      "max_top": 200
+      "max_top": 200,
+      "select": "SalesDocument,SDDocumentCategory,SalesDocumentType,SalesOrganization,SoldToParty,TotalNetAmount,TransactionCurrency,TotalCreditCheckStatus,CentralCreditCheckStatus,CreationDate"
     }
   },
   "write": {

@@ -23,7 +23,7 @@ def test_read_caps_top_masks_and_encodes(monkeypatch):
     out = make(h, monkeypatch).read("PurchaseOrderHeader", filter="PurchaseOrder eq '1'&$top=9999", top=5000)
     assert seen["url"].params["$top"] == "101"  # capped at 100 by config, plus 1 probe row
     assert seen["url"].params["$filter"] == "PurchaseOrder eq '1'&$top=9999"  # '&' stayed inside the value
-    assert out == {"count": 1, "has_more": True, "value": [{"PurchaseOrder": "1"}]}
+    assert out == {"count": 1, "has_more": True, "next_skip": 1, "value": [{"PurchaseOrder": "1"}]}
 
 
 def test_rejects_unlisted_entity_and_bad_select(monkeypatch):
@@ -85,3 +85,18 @@ def test_status_meanings_beside_untouched_rows(monkeypatch):
     assert out["status_meanings"] == {  # unknown code Z gets no guess
         "TotalCreditCheckStatus": {"B": "Checked and not approved (blocked)"},
         "OverallSDProcessStatus": {"B": "Partially processed", "": "Not relevant"}}
+
+
+def test_paging_and_default_fields(monkeypatch):
+    seen = []
+
+    def h(req):
+        seen.append(dict(req.url.params))
+        return httpx.Response(200, json={"value": [{"SalesOrder": str(i)} for i in range(3)]})
+    sap = make(h, monkeypatch)
+    sap.entities = {"E": {"keys": ["SalesOrder"], "max_top": 2, "select": "SalesOrder"}}
+    out = sap.read("E", orderby="CreationDate desc", top=2, skip=4)
+    assert out["next_skip"] == 6 and seen[-1]["$skip"] == "4" and seen[-1]["$select"] == "SalesOrder"
+    assert seen[-1]["$orderby"] == "CreationDate desc,SalesOrder"
+    sap.read("E", select="*")
+    assert "$select" not in seen[-1] and "$skip" not in seen[-1]

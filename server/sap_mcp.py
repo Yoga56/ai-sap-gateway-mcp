@@ -51,12 +51,15 @@ class Sap:
         return ent["service_url"].rstrip("/") + "/" + ent.get("entity_set", entity) if ent.get("service_url") else entity
 
     def list_entities(self):
-        return {n: {"keys": e.get("keys", []), "max_top": e["max_top"]} for n, e in self.entities.items()}
+        return {n: {"keys": e.get("keys", []), "max_top": e["max_top"], **({"default_fields": e["select"]} if "select" in e else {})}
+                for n, e in self.entities.items()}
 
-    def read(self, entity, filter=None, select=None, orderby=None, top=None):
+    def read(self, entity, filter=None, select=None, orderby=None, top=None, skip=0):
         ent = self.entities.get(entity)
         if ent is None:
             raise SapError(f"Entity '{entity}' is not enabled. Enabled: {sorted(self.entities)}")
+        # no select: the configured default fields; "*": every field
+        select = None if select == "*" else select or ent.get("select")
         if select and not NAME_LIST.match(select):
             raise SapError("select must be comma separated field names")
         if orderby and not ORDERBY.match(orderby):
@@ -65,6 +68,13 @@ class Sap:
             raise SapError("filter too long")
         n = max(1, min(top or self.default_top, ent["max_top"]))
         params = {"$top": n + 1}  # one extra row tells us whether more exist; OData sends no nextLink for $top
+        skip = max(0, skip or 0)
+        if skip:
+            params["$skip"] = skip
+        # the keys break ties, so that pages do not overlap or miss rows
+        order = orderby.split(",") if orderby else []
+        used = {o.split(" ")[0] for o in order}
+        orderby = ",".join(order + [k for k in ent.get("keys", []) if k not in used]) or None
         for k, v in (("$filter", filter), ("$select", select), ("$orderby", orderby)):
             if v:
                 params[k] = v
@@ -88,6 +98,8 @@ class Sap:
         rows = [{k: v for k, v in row.items() if k not in self.mask and not k.startswith("@")}
                 for row in got[:n]]
         out = {"count": len(rows), "has_more": len(got) > n or "@odata.nextLink" in body, "value": rows}
+        if out["has_more"]:
+            out["next_skip"] = skip + len(rows)
         meanings = {}  # beside the rows, so the SAP values stay untouched
         for row in rows:
             for k, v in row.items():
@@ -129,12 +141,15 @@ def build(cfg, transport=None, write_transport=None, soap_transport=None):
         return sap.list_entities()
 
     @mcp.tool()
-    def sap_read(entity: str, filter: str = "", select: str = "", orderby: str = "", top: int = 0) -> dict:
+    def sap_read(entity: str, filter: str = "", select: str = "", orderby: str = "", top: int = 0, skip: int = 0) -> dict:
         """Read rows from an enabled SAP entity (OData V4). filter uses OData syntax,
         e.g. "PurchaseOrder eq '4500000001'". Use sap_list_entities first.
+        Without select you get the entity's default_fields; select="*" returns every field. When the answer has
+        next_skip, call again with the same arguments and skip=next_skip to get the next page.
+        Filters on amount or quantity fields are rejected by SAP (orderby on them works).
         status_meanings, when present, explains the status codes in the rows; do not guess codes it omits."""
         try:
-            return sap.read(entity, filter or None, select or None, orderby or None, top or None)
+            return sap.read(entity, filter or None, select or None, orderby or None, top or None, skip)
         except SapError as e:
             return {"error": str(e)}
 

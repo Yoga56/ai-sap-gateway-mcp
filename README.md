@@ -123,4 +123,4 @@ You need: Python 3.10+, an SAP tenant with the SAP side set up, and the communic
 - The tools do not show up: the client started in another folder, or you did not approve the project server, or the venv is missing (step 2).
 
 ## Analysis skill
-`.claude/skills/sap-analysis` makes Claude Code do a read-only deep analysis and write an HTML report with bar charts to `reports/` (git ignored). Open Claude Code in this folder and ask, for example, "analyze 2026 purchase orders and make a graph".
+`.claude/skills/sap-analysis` makes Claude Code do a read-only deep analysis and write an HTML report with bar, column, line and pie charts to `reports/` (git ignored). Open Claude Code in this folder and ask, for example, "analyze 2026 purchase orders and make a graph".

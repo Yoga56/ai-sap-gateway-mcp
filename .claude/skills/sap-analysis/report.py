@@ -1,5 +1,7 @@
-"""spec.json -> one self-contained HTML report with bar charts and tables. Usage: report.py spec.json out.html"""
+"""spec.json -> one self-contained HTML report with charts and tables, rendered locally (no data leaves the machine).
+Usage: report.py spec.json out.html"""
 import json
+import math
 import pathlib
 import sys
 from html import escape
@@ -9,12 +11,60 @@ CSS = ("body{font:14px system-ui;max-width:860px;margin:2em auto;padding:0 1em}t
        ".l{width:180px;text-align:right}.t{flex:1}.b{background:#2f6fb0;height:16px}.v{width:130px}")
 
 
-def bars(rows):
-    if any(v < 0 for _, v in rows):
-        raise ValueError("bars take non-negative values")
+COLORS = ("#2f6fb0", "#e08a2e", "#4f9d69", "#b04a5a", "#7a68a6", "#8a7a5c", "#3d9ca8", "#999999")
+
+
+def _svg(body, w=640, h=260):
+    return f'<svg viewBox="0 0 {w} {h}" width="100%" font-size="11">{body}</svg>'
+
+
+def bar(rows):
     top = max((v for _, v in rows), default=0) or 1
     return "".join(f'<div class="r"><div class="l">{escape(str(k))}</div><div class="t"><div class="b" style="width:{v / top:.1%}">'
                    f'</div></div><div class="v">{v:,}</div></div>' for k, v in rows)
+
+
+def _upright(rows, line):
+    """column or line chart: x in the given order, y from zero."""
+    top = max(v for _, v in rows) or 1
+    step = 640 / len(rows)
+    pts = [(step * (i + .5), 220 - 200 * v / top) for i, (_, v) in enumerate(rows)]
+    if line:
+        body = f'<polyline fill="none" stroke="{COLORS[0]}" stroke-width="2" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}"/>'
+        body += "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3" fill="{COLORS[0]}"/>' for x, y in pts)
+    else:
+        body = "".join(f'<rect x="{x - step * .35:.1f}" y="{y:.1f}" width="{step * .7:.1f}" height="{220 - y:.1f}" fill="{COLORS[0]}"/>' for x, y in pts)
+    body += "".join(f'<text x="{x:.1f}" y="{y - 6:.1f}" text-anchor="middle">{v:,}</text>'
+                    f'<text x="{x:.1f}" y="238" text-anchor="middle">{escape(str(k))}</text>' for (x, y), (k, v) in zip(pts, rows))
+    return _svg(body)
+
+
+def pie(rows):
+    total = sum(v for _, v in rows)
+    if len(rows) > len(COLORS) or not total:
+        raise ValueError(f"pie takes 1 to {len(COLORS)} slices with a total above 0: group the rest as 'Other'")
+    body, start = "", 0.0
+    for i, (k, v) in enumerate(rows):
+        share = v / total
+        # a circle of circumference 100: each slice is one dash of that length
+        body += (f'<circle r="15.915" cx="130" cy="130" fill="none" stroke="{COLORS[i]}" stroke-width="31.83" '
+                 f'stroke-dasharray="{share * 100:.2f} {100 - share * 100:.2f}" stroke-dashoffset="{25 - start * 100:.2f}" '
+                 f'transform="translate(130 130) scale(3.5) translate(-130 -130)"/>'
+                 f'<rect x="300" y="{20 + i * 22}" width="12" height="12" fill="{COLORS[i]}"/>'
+                 f'<text x="320" y="{30 + i * 22}">{escape(str(k))}: {v:,} ({share:.1%})</text>')
+        start += share
+    return _svg(body)
+
+
+CHARTS = {"bar": bar, "column": lambda r: _upright(r, False), "line": lambda r: _upright(r, True), "pie": pie}
+
+
+def chart(kind, rows):
+    if kind not in CHARTS:
+        raise ValueError(f"chart must be one of {sorted(CHARTS)}")
+    if any(not math.isfinite(v) or v < 0 for _, v in rows):
+        raise ValueError("charts take non-negative numbers")
+    return CHARTS[kind](rows)
 
 
 def table(rows):
@@ -27,7 +77,7 @@ def render(spec):
            f'<h1>{escape(spec["title"])}</h1><p>{escape(spec.get("note", ""))}</p>']
     for s in spec["sections"]:
         out.append(f'<h2>{escape(s["heading"])}</h2><p>{escape(s.get("text", ""))}</p>')
-        out.append(bars(s["bars"]) if s.get("bars") else "")
+        out.append(chart(s.get("chart", "bar"), s["data"]) if s.get("data") else "")
         out.append(table(s["table"]) if s.get("table") else "")
     return "".join(out)
 
