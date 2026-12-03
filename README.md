@@ -121,3 +121,6 @@ You need: Python 3.10+, an SAP tenant with the SAP side set up, and the communic
 - `403` / "missing authorizations": the scenario lacks authorization objects; see `docs/SAP_SIDE.md`.
 - `SAP returned 500` with an empty body on a write: the handler is older than the fix for failed saves; update `ZCL_AI_TX_HANDLER` in the SAP repo.
 - The tools do not show up: the client started in another folder, or you did not approve the project server, or the venv is missing (step 2).
+
+## Analysis skill
+`.claude/skills/sap-analysis` makes Claude Code do a read-only deep analysis and write an HTML report with bar charts to `reports/` (git ignored). Open Claude Code in this folder and ask, for example, "analyze 2026 purchase orders and make a graph".

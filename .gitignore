@@ -3,3 +3,4 @@ __pycache__/
 server/config.json
 .pytest_cache/
 .mcp.json
+reports/
