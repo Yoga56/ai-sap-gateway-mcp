@@ -136,3 +136,10 @@ def test_header_only_change_is_sent_without_items(monkeypatch):
     assert w.validate("pochg", {"PurchaseOrder": "4500000001", "PaymentTerms": "0001"}, [])["ok"]
     with pytest.raises(sap_write.WriteError, match="not allowed"):
         w.validate("pochg", {"Supplier": "x"}, [])
+
+
+def test_change_briefing_shows_sent_fields_and_says_changed(monkeypatch):
+    w = make(monkeypatch)
+    clean = {"header": {"PurchaseOrder": "4500000001"}, "items": [{"Text": "x"}]}
+    assert w._summary("pochg", clean)[-1] == "Item 1: Text x"
+    assert w._brief("pochg", clean, {"DocumentNumber": "4500000001"}, created=True)["status"].startswith("CHANGED in SAP")

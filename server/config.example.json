@@ -160,6 +160,15 @@
         "DeliveryDocumentItem"
       ],
       "max_top": 500
+    },
+    "CreditBlockedSalesDocument": {
+      "service_url": "https://<tenant>-api.s4hana.cloud.sap/sap/opu/odata/sap/API_SLS_DOC_WITH_CREDIT_BLOCK",
+      "entity_set": "A_CreditBlockedSalesDocument",
+      "v2": true,
+      "keys": [
+        "SalesDocument"
+      ],
+      "max_top": 200
     }
   },
   "write": {
@@ -857,6 +866,81 @@
           "If anything was wrong, tell your SAP key user; do not ask the AI to fix it."
         ],
         "label": "Change sales order"
+      },
+      "crcheck": {
+        "transport": "odata",
+        "service": "API_SLS_DOC_WITH_CREDIT_BLOCK",
+        "function": "CheckCreditBlock",
+        "clean": "credit",
+        "check_entity": "CreditBlockedSalesDocument",
+        "min_items": 0,
+        "max_items": 0,
+        "header_fields": [
+          "SalesDocument",
+          "SDDocumentCategory"
+        ],
+        "header_required": [
+          "SalesDocument",
+          "SDDocumentCategory"
+        ],
+        "defaults": {
+          "SDDocumentCategory": "C"
+        },
+        "categories": [
+          "C"
+        ],
+        "number_label": "sales document",
+        "sales_organizations": [
+          "M100"
+        ],
+        "aware": [
+          "SAP runs the credit check again and REMOVES the block if it now passes.",
+          "There is no dry run: the gateway only checks that the document is in SAP's credit blocked list and within the configured limits.",
+          "The user names the document; never choose it yourself."
+        ],
+        "todo": [
+          "Read the order again and check the delivery block and credit status in SAP."
+        ],
+        "label": "Repeat the credit check of a blocked sales document"
+      },
+      "crrelease": {
+        "transport": "odata",
+        "service": "API_SLS_DOC_WITH_CREDIT_BLOCK",
+        "function": "ReleaseCreditBlock",
+        "clean": "credit",
+        "check_entity": "CreditBlockedSalesDocument",
+        "min_items": 0,
+        "max_items": 0,
+        "header_fields": [
+          "SalesDocument",
+          "SDDocumentCategory"
+        ],
+        "header_required": [
+          "SalesDocument",
+          "SDDocumentCategory"
+        ],
+        "defaults": {
+          "SDDocumentCategory": "C"
+        },
+        "categories": [
+          "C"
+        ],
+        "number_label": "sales document",
+        "sales_organizations": [
+          "M100"
+        ],
+        "max_amount": {
+          "IDR": 1000000
+        },
+        "aware": [
+          "This OVERRIDES the credit control: the order can be delivered although the credit check failed.",
+          "There is no dry run: the gateway only checks that the document is in SAP's credit blocked list and within the configured limits.",
+          "The user names the document; never choose it yourself."
+        ],
+        "todo": [
+          "Read the order again and check the delivery block and credit status in SAP."
+        ],
+        "label": "Release the credit block of a sales document"
       }
     },
     "soap_base_url": "https://<tenant>-api.s4hana.cloud.sap/sap/bc/srt/scs_ext/sap",

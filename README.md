@@ -33,6 +33,8 @@ Tools: `sap_list_entities` (what exists and its keys), `sap_read` (filter, selec
 | `po` | Purchase order | `Type`, `Supplier`, `CompanyCode`, `PurchasingOrganization`, `PurchasingGroup`, `Currency` | `Text`, `Material`, `MaterialGroup`, `Plant`, `Quantity`, `BaseUnit`, `Price`, `PriceUnitQuantity`, `Currency`, `AccountAssignmentCategory`, `PurchaseRequisition`, `PurchaseRequisitionItem` (a PO can point at a PR) |
 | `so` | Sales order (create; price from SAP pricing) | `Type`, `SalesOrganization`, `DistributionChannel`, `Division`, `SoldToParty`, `CustomerReference`, `RequestedDeliveryDate` | `Material`, `Quantity`, `Unit`, `Plant`, `StorageLocation`, `Text` |
 | `dlv` | Create an outbound delivery from sales order items (OData API; SAP checks stock and blocks when sent) | `ShippingPoint` | `SalesOrder`, `SalesOrderItem`, `Quantity`, `Unit` |
+| `crcheck` | Repeat the credit check of a blocked sales document (removes the block if it passes) | `SalesDocument` | none |
+| `crrelease` | Release the credit block (overrides the credit control; config limits sales organization and amount) | `SalesDocument` | none |
 | `pgi` | Post goods issue of a delivery | `DeliveryDocument` | none |
 | `rgi` | Reverse goods issue of a delivery | `DeliveryDocument` | none |
 | `si` | Supplier invoice. Validate is SAP's own simulation. Items with `PurchaseOrder` refer to a PO, others are G/L lines | `IsCreditMemo`, `CompanyCode`, `DocumentDate`, `PostingDate`, `SupplierInvoiceReference`, `Supplier`, `Currency`, `GrossAmount`, `PaymentTerms`, `TaxAutomatic`, `Status` | `PurchaseOrder`, `PurchaseOrderItem`, `Amount`, `Quantity`, `Unit`, `TaxCode`, `GLAccount`, `DebitCreditCode`, `CostCenter`, ... |

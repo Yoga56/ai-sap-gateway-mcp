@@ -167,3 +167,23 @@ def test_delivery_unknown_order_item_and_sap_error(monkeypatch):
     w.validate("dlv", {}, items)
     c = w.create("dlv", {}, items)
     assert not c["ok"] and "No stock" in str(c["sap_messages"])
+
+
+def test_credit_block_release_checks_list_and_limits(monkeypatch):
+    row = {"SalesOrganization": "M100", "SoldToParty": "0001000010", "TotalNetAmount": "205000.00", "TransactionCurrency": "IDR"}
+    reply = b'{"d": {"ReleaseCreditBlock": {"MessageType": "S", "Message": "Released"}}}'
+    w = make(monkeypatch, lambda f: [], reply)
+    w.soap.reader.entities["CreditBlockedSalesDocument"] = {"keys": ["SalesDocument"], "max_top": 5}
+    assert "not in the credit blocked list" in str(w.validate("crrelease", {"SalesDocument": "100O100039"}, [])["sap_messages"])
+    with pytest.raises(sap_write.WriteError, match="letters or digits"):
+        w.validate("crrelease", {"SalesDocument": "1' or '1"}, [])
+    for bad in ({"TotalNetAmount": "5000000"}, {"TransactionCurrency": "USD"}, {"SalesOrganization": "X"}):
+        w = make(monkeypatch, lambda f: [{**row, **bad}], reply)
+        w.soap.reader.entities["CreditBlockedSalesDocument"] = {"keys": ["SalesDocument"], "max_top": 5}
+        assert not w.validate("crrelease", {"SalesDocument": "100O100039"}, [])["ok"]
+    w = make(monkeypatch, lambda f: [row], reply)
+    w.soap.reader.entities["CreditBlockedSalesDocument"] = {"keys": ["SalesDocument"], "max_top": 5}
+    assert w.validate("crrelease", {"SalesDocument": "100O100039"}, [])["ok"] and SENT == []
+    c = w.create("crrelease", {"SalesDocument": "100O100039"}, [])
+    assert c["ok"] and "sales document 100O100039" in c["status"]
+    assert SENT[-1][0].endswith("ReleaseCreditBlock?SalesDocument=%27100O100039%27&SDDocumentCategory=%27C%27") or SENT[-1][0].endswith("ReleaseCreditBlock?SalesDocument='100O100039'&SDDocumentCategory='C'")

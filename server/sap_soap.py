@@ -9,6 +9,7 @@ Everything that varies (endpoint, limits, allowed company codes and accounts, de
 Checked on 2 Dec 2026 against the WSDLs of the tenant (docs/wsdl): endpoints, SOAPAction, namespaces, element names and the strict element order (a generated request validates against the schema). Child elements are unqualified, as the schema says. Not run against SAP yet; the response is read
 generically (its element names match the WSDL).
 """
+import re
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -115,6 +116,31 @@ class Soap:
     def _clean_pgi(self, a, h, items):
         return {"header": {**h, "DeliveryDocument": _digits(h["DeliveryDocument"], 10)}, "items": []}
 
+    def _clean_credit(self, a, h, items):
+        # both values go into a URL and a filter: letters and digits only
+        doc, cat = _digits(h["SalesDocument"], 10), str(h["SDDocumentCategory"])
+        if not re.fullmatch(r"[A-Za-z0-9]{1,10}", doc):
+            raise SoapError("SalesDocument must be up to 10 letters or digits")
+        if cat not in a["categories"]:
+            raise SoapError(f"Document category {cat} is not allowed. Allowed: {a['categories']}")
+        return {"header": {"SalesDocument": doc, "SDDocumentCategory": cat}, "items": []}
+
+    def _check_credit(self, a, h):
+        """The document must be in SAP's credit blocked list, and within the configured limits."""
+        rows = self.reader.read(a["check_entity"], filter=f"SalesDocument eq '{h['SalesDocument']}'", top=1)["value"]
+        if not rows:
+            return [("E", f"Sales document {h['SalesDocument']} is not in the credit blocked list")]
+        row = rows[0]
+        org, amount, curr = row.get("SalesOrganization"), row.get("TotalNetAmount"), row.get("TransactionCurrency")
+        msgs = [("I", f"Blocked: customer {row.get('SoldToParty')}, {amount} {curr}, sales organization {org}")]
+        if org not in a["sales_organizations"]:
+            msgs.append(("E", f"Sales organization {org} is not allowed. Allowed: {a['sales_organizations']}"))
+        if "max_amount" in a:
+            top = a["max_amount"].get(curr)
+            if top is None or amount in (None, "") or Decimal(str(amount)) > Decimal(str(top)):
+                msgs.append(("E", f"Amount {amount} {curr} is above the release limit or has no limit configured: release it in SAP"))
+        return msgs
+
     def _clean_je(self, a, h, items):
         out, totals = [], {}
         for i, it in enumerate(items, 1):
@@ -155,6 +181,8 @@ class Soap:
                 if not self.reader.read(ent, filter=f, select="SalesOrder", top=1)["value"]:
                     msgs.append(("E", f"Item {i}: sales order item {it['SalesOrder']}/{it['SalesOrderItem']} not found in SAP"))
             return msgs
+        if self.w["actions"][kind].get("clean") == "credit":
+            return self._check_credit(self.w["actions"][kind], clean["header"])
         if kind != "clear":
             return []
         v = self.w["actions"][kind].get("verify", {})
@@ -241,7 +269,8 @@ class Soap:
                 body = {**{k: v for k, v in clean["header"].items()}, "to_DeliveryDocumentItem": items}
                 r = self.client.post(f"{svc}/{a['entity']}", json=body, headers=h)
             else:
-                r = self.client.post(f"{svc}/{a['function']}?DeliveryDocument='{clean['header']['DeliveryDocument']}'", headers=h)
+                query = "&".join(f"{k}='{v}'" for k, v in clean["header"].items())
+                r = self.client.post(f"{svc}/{a['function']}?{query}", headers=h)
         except httpx.HTTPError as e:
             raise SoapError(f"SAP not reachable: {type(e).__name__}") from None
         out = {"http": r.status_code, "messages": [], "document": "", "fiscal_year": "", "company_code": ""}
@@ -250,7 +279,12 @@ class Soap:
         except ValueError:
             j = {}
         d = j.get("d") or {}
-        out["document"] = d.get("DeliveryDocument") or (clean["header"].get("DeliveryDocument", "") if r.status_code < 400 else "")
+        sent = clean["header"].get("DeliveryDocument") or clean["header"].get("SalesDocument", "")
+        out["document"] = d.get("DeliveryDocument") or (sent if r.status_code < 400 else "")
+        if a["clean"] == "credit":  # the actions answer with MessageType and Message, possibly wrapped
+            answers = d.get("results") or [d.get(a["function"], d)]
+            out["messages"] += [("E" if x.get("MessageType") in ("E", "A") else x.get("MessageType") or "I", x["Message"])
+                                for x in answers if x.get("Message")]
         err = j.get("error") or {}
         if err:
             out["messages"].append(("E", (err.get("message") or {}).get("value") or str(err.get("code", "error"))))

@@ -137,7 +137,7 @@ def build(cfg, transport=None, write_transport=None, soap_transport=None):
 
         @mcp.tool()
         def sap_validate(action: str, items: list[dict] | None = None, header: dict | None = None) -> dict:
-            """Dry run of a document (action 'pr' purchase requisition, 'po' purchase order, 'gm' goods movement: goods receipt for a PO (movement 101), issue, scrap, transfer, 'cancel' cancel a material document, 'reverseje' reverse a journal entry (both: header fields only, no items), 'clear' clear open vendor items, 'je' post a G/L journal entry). SAP checks the data and
+            """Dry run of a document (action 'pr' purchase requisition, 'po' purchase order, 'gm' goods movement: goods receipt for a PO (movement 101), issue, scrap, transfer, 'cancel' cancel a material document, 'reverseje' reverse a journal entry (both: header fields only, no items), 'clear' clear open vendor items, 'je' post a G/L journal entry, 'crcheck' repeat the credit check and 'crrelease' release the credit block of a sales document (header SalesDocument, no items)). SAP checks the data and
             NOTHING is created. Returns a briefing: what would be created, SAP messages, what the user must be aware of
             and what the user must do. Show the briefing to the user in plain words. header and items use the field
             names of the config write.actions.<action> (header_map, item_map); an item may have SubItems

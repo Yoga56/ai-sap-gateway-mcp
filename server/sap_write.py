@@ -95,7 +95,8 @@ class Writer:
             lines.append(", ".join(f"{k} {v}" for k, v in h.items()))
         totals = {}
         for i, it in enumerate(items, 1):
-            if "Material" not in it and "Text" not in it:  # invoices and the like: no material, show the fields as sent
+            # changes (items_optional) and invoices and the like: show the fields as sent
+            if a.get("items_optional") or ("Material" not in it and "Text" not in it):
                 lines.append(f"Item {i}: " + ", ".join(f"{k} {v}" for k, v in it.items()))
                 continue
             lines.append(f"Item {i}: {it.get('Quantity', '?')} {it.get('BaseUnit', '')} of {it.get('Material') or it.get('Text', '?')}"
@@ -114,7 +115,8 @@ class Writer:
                 for m in res.get("Messages", [])]
         ok = res.get("Status") != "ERROR" and not any(m.startswith("E") for m in msgs)
         if created:
-            head = f"CREATED in SAP: document {res.get('DocumentNumber', '?')}" if ok else "NOT created: SAP reported errors"
+            verb = "CHANGED" if a.get("items_optional") else "CREATED"
+            head = f"{verb} in SAP: document {res.get('DocumentNumber', '?')}" if ok else "NOT created: SAP reported errors"
         else:
             head = "Validation passed. NOTHING was created yet." if ok else "Validation FAILED. Nothing was created."
         head = res.get("Head", head) if ok else head
@@ -200,7 +202,7 @@ class Writer:
             more["AfterCheck"] = self._after_lines(self.soap.verify_after(kind, clean))
         if ok and self.w["actions"][kind].get("transport") == "odata":
             more["DocumentNumber"] = sent["document"] or "?"
-            more["Head"] = f"DONE in SAP: {self.w['actions'][kind].get('label', kind)}, delivery {sent['document'] or '(no number in the answer, check in SAP)'}"
+            more["Head"] = f"DONE in SAP: {self.w['actions'][kind].get('label', kind)}, {self.w['actions'][kind].get('number_label', 'delivery')} {sent['document'] or '(no number in the answer, check in SAP)'}"
         if ok and kind == "je":
             more["DocumentNumber"] = sent["document"] or "?"
             more["Head"] = (f"POSTED in SAP: document {sent['document']} (company code {sent['company_code'] or clean['header']['CompanyCode']},"

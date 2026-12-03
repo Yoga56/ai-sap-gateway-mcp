@@ -27,3 +27,6 @@ These two actions call SAP-delivered SOAP services. In Fiori create a communicat
 
 ## Reading from other SAP APIs (hub APIs)
 An entity in `entities` can point at another service: add `service_url` (full URL of the service, from the communication arrangement), `entity_set` (the set name) and, for OData V2, `"v2": true`. Example: `OutboundDelivery` and `OutboundDeliveryItem` in `config.example.json`. Cost center, project / WBS and billing document are hub OData V4 APIs: add them the same way once you have their service URL. Count is not available for V2 entities.
+
+## Credit block (SAP_COM_0325)
+`crcheck` and `crrelease` call `API_SLS_DOC_WITH_CREDIT_BLOCK` (OData V2). Create a communication arrangement for scenario **SAP_COM_0325 (Sales Credit Management Integration)** with the same communication system and user. Add the read entity `CreditBlockedSalesDocument` (see `config.example.json`) and set the release limits `sales_organizations` and `max_amount` in the action config. Not run in a tenant yet.
