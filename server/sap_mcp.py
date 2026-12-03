@@ -13,6 +13,19 @@ from mcp.server.fastmcp import FastMCP
 NAME_LIST = re.compile(r"^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$")
 ORDERBY = re.compile(r"^[A-Za-z0-9_]+( (asc|desc))?(,[A-Za-z0-9_]+( (asc|desc))?)*$")
 
+# Standard SAP code lists (not read from the tenant). A field or code not listed here gets no meaning.
+PROCESS = {"": "Not relevant", "A": "Not yet processed", "B": "Partially processed", "C": "Completely processed"}
+CREDIT = {"": "No credit check or not relevant", "A": "Checked and approved", "B": "Checked and not approved (blocked)",
+          "C": "Not approved, partially released", "D": "Released by a credit approver"}
+STATUS_MEANINGS = {
+    **dict.fromkeys((
+        "OverallSDProcessStatus", "SDProcessStatus", "OverallDeliveryStatus", "DeliveryStatus",
+        "OverallGoodsMovementStatus", "GoodsMovementStatus", "OverallPickingStatus", "PickingStatus",
+        "OverallPackingStatus", "PackingStatus", "OverallDelivReltdBillgStatus", "DeliveryRelatedBillingStatus",
+    ), PROCESS),
+    **dict.fromkeys(("TotalCreditCheckStatus", "CentralCreditCheckStatus"), CREDIT),
+}
+
 
 class SapError(Exception):
     pass
@@ -74,7 +87,15 @@ class Sap:
         got = (body.get("d", {}).get("results", []) if v2 else body.get("value", []))
         rows = [{k: v for k, v in row.items() if k not in self.mask and not k.startswith("@")}
                 for row in got[:n]]
-        return {"count": len(rows), "has_more": len(got) > n or "@odata.nextLink" in body, "value": rows}
+        out = {"count": len(rows), "has_more": len(got) > n or "@odata.nextLink" in body, "value": rows}
+        meanings = {}  # beside the rows, so the SAP values stay untouched
+        for row in rows:
+            for k, v in row.items():
+                if k in STATUS_MEANINGS and v in STATUS_MEANINGS[k]:
+                    meanings.setdefault(k, {})[v] = STATUS_MEANINGS[k][v]
+        if meanings:
+            out["status_meanings"] = meanings
+        return out
 
 
 def _count(self, entity, filter=None):
@@ -110,7 +131,8 @@ def build(cfg, transport=None, write_transport=None, soap_transport=None):
     @mcp.tool()
     def sap_read(entity: str, filter: str = "", select: str = "", orderby: str = "", top: int = 0) -> dict:
         """Read rows from an enabled SAP entity (OData V4). filter uses OData syntax,
-        e.g. "PurchaseOrder eq '4500000001'". Use sap_list_entities first."""
+        e.g. "PurchaseOrder eq '4500000001'". Use sap_list_entities first.
+        status_meanings, when present, explains the status codes in the rows; do not guess codes it omits."""
         try:
             return sap.read(entity, filter or None, select or None, orderby or None, top or None)
         except SapError as e:

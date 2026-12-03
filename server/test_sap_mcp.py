@@ -75,3 +75,13 @@ def test_hub_v2_entity_uses_its_own_service_and_layout(monkeypatch):
     out = make(h, monkeypatch).read("OutboundDelivery", filter="DeliveryDocument eq '80000001'")
     assert "API_OUTBOUND_DELIVERY_SRV" in str(seen["url"]) and str(seen["url"]).split("?")[0].endswith("/A_OutbDeliveryHeader")
     assert seen["url"].params["$format"] == "json" and out["value"] == [{"DeliveryDocument": "80000001"}]
+
+
+def test_status_meanings_beside_untouched_rows(monkeypatch):
+    rows = [{"TotalCreditCheckStatus": "B", "OverallSDProcessStatus": "B"},
+            {"TotalCreditCheckStatus": "Z", "OverallSDProcessStatus": ""}]
+    out = make(lambda r: httpx.Response(200, json={"value": rows}), monkeypatch).read("SalesOrderHeader")
+    assert out["value"] == rows
+    assert out["status_meanings"] == {  # unknown code Z gets no guess
+        "TotalCreditCheckStatus": {"B": "Checked and not approved (blocked)"},
+        "OverallSDProcessStatus": {"B": "Partially processed", "": "Not relevant"}}
