@@ -1,3 +1,4 @@
+import pathlib
 import json
 import httpx
 import pytest
@@ -100,3 +101,22 @@ def test_paging_and_default_fields(monkeypatch):
     assert seen[-1]["$orderby"] == "CreationDate desc,SalesOrder"
     sap.read("E", select="*")
     assert "$select" not in seen[-1] and "$skip" not in seen[-1]
+
+
+def test_save_reads_every_page_into_a_file(monkeypatch, tmp_path):
+    data = [{"SalesOrder": str(i)} for i in range(5)]
+
+    def h(req):
+        s, t = int(req.url.params.get("$skip", 0)), int(req.url.params["$top"])
+        return httpx.Response(200, json={"value": data[s:s + t]})
+    sap = make(h, monkeypatch)
+    sap.entities = {"E": {"keys": ["SalesOrder"], "max_top": 2}}
+    sap.save_dir = tmp_path
+    out = sap.save("E")
+    assert out["count"] == 5 and not out["has_more"] and len(out["sample"]) == 3
+    assert json.loads(pathlib.Path(out["file"]).read_text()) == data
+    sap.save_max_rows = 3
+    out = sap.save("E")
+    assert out["count"] == 4 and out["has_more"] and out["next_skip"] == 4
+    with pytest.raises(sap_mcp.SapError):
+        sap.save("../x")

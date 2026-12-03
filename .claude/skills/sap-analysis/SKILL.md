@@ -11,8 +11,8 @@ Read-only: use `sap_list_entities`, `sap_read`, `sap_count`. Never call `sap_cre
 ## Steps
 1. Agree the question and the period if unclear. `sap_list_entities` shows the entities and their row caps.
 2. Size first with `sap_count` (not available for hub APIs). Select only the fields you need.
-3. Read every row of the scope: while the answer has `next_skip`, call again with the same arguments and `skip=next_skip`. If you stop early, the report must say what was not read.
-4. Compute totals, medians and rankings with a script on the rows, not by eye.
+3. Read every row of the scope with `sap_read` and `save=true`: all pages go to one JSON file in `reports/data/`. If the answer still has `next_skip`, the report must say what was not read.
+4. Compute totals, medians and rankings with a script that loads those files. Never retype rows.
 5. Write the findings and charts as a report (below), then give the user a short summary and the file path.
 
 ## Orchestration
@@ -28,6 +28,9 @@ You (the capable model) plan and judge; the `sap-reader` agent (smaller model) f
 - A price may be per 100 or 1000: read the price quantity before comparing unit prices.
 - Use `status_meanings` for status codes. Do not guess codes or field names it or the rows do not show.
 - A large or odd value is a lead, not a fault. Say it needs checking, and whether the data looks like test data.
+
+## Realized profit
+Entity `ProfitAndLossLine`: posted P&L amounts per account, customer, product and sales document, in company code currency. Filter one `Ledger` (ask which is leading, often `0L`) and `FiscalYear`. Income posts as credit (negative) and expense as debit (positive), so profit is minus the sum of `Amount`. Manufacturing or clearing accounts may need to be left out for a gross margin: show the accounts used and ask.
 
 ## Report
 Write a spec JSON and run `python3 .claude/skills/sap-analysis/report.py spec.json reports/<name>.html`:

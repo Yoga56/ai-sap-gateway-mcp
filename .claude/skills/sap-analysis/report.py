@@ -24,6 +24,17 @@ def bar(rows):
                    f'</div></div><div class="v">{v:,}</div></div>' for k, v in rows)
 
 
+def _label(v, room):
+    """The exact value if it fits in `room` px (about 6 px a character), else 1.29B style."""
+    full = f"{v:,}"
+    if len(full) * 6 <= room:
+        return full
+    for size, unit in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if v >= size:
+            return f"{v / size:.3g}{unit}"
+    return full
+
+
 def _upright(rows, line):
     """column or line chart: x in the given order, y from zero."""
     top = max(v for _, v in rows) or 1
@@ -34,7 +45,7 @@ def _upright(rows, line):
         body += "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3" fill="{COLORS[0]}"/>' for x, y in pts)
     else:
         body = "".join(f'<rect x="{x - step * .35:.1f}" y="{y:.1f}" width="{step * .7:.1f}" height="{220 - y:.1f}" fill="{COLORS[0]}"/>' for x, y in pts)
-    body += "".join(f'<text x="{x:.1f}" y="{y - 6:.1f}" text-anchor="middle">{v:,}</text>'
+    body += "".join(f'<text x="{x:.1f}" y="{y - 6:.1f}" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">{_label(v, step)}<title>{v:,}</title></text>'
                     f'<text x="{x:.1f}" y="238" text-anchor="middle">{escape(str(k))}</text>' for (x, y), (k, v) in zip(pts, rows))
     return _svg(body)
 

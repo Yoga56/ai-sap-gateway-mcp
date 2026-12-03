@@ -5,6 +5,8 @@ environment variables named in the config, never from files.
 """
 import json
 import os
+import pathlib
+import tempfile
 import re
 
 import httpx
@@ -36,6 +38,8 @@ class Sap:
         self.entities = cfg["entities"]
         self.default_top = cfg.get("default_top", 20)
         self.max_filter_len = cfg.get("max_filter_length", 500)
+        self.save_max_rows = cfg.get("save_max_rows", 5000)
+        self.save_dir = pathlib.Path(cfg.get("save_dir") or pathlib.Path(__file__).resolve().parent.parent / "reports" / "data")
         self.mask = frozenset(cfg.get("mask_fields", []))  # set lookup, not list scan per row
         self.client = httpx.Client(
             base_url=cfg["service_url"].rstrip("/") + "/",
@@ -109,6 +113,29 @@ class Sap:
             out["status_meanings"] = meanings
         return out
 
+    def save(self, entity, filter=None, select=None, orderby=None, top=None, skip=0):
+        """Read every page (up to save_max_rows) into one local JSON file, so rows never pass through the AI."""
+        ent = self.entities.get(entity)
+        rows, meanings, skip = [], {}, max(0, skip or 0)
+        while True:
+            out = self.read(entity, filter, select, orderby, ent["max_top"] if ent else None, skip + len(rows))
+            rows += out["value"]
+            for k, v in out.get("status_meanings", {}).items():
+                meanings.setdefault(k, {}).update(v)
+            if not out["has_more"] or not out["value"] or len(rows) >= self.save_max_rows:
+                break
+        self.save_dir.mkdir(parents=True, exist_ok=True)
+        fd, path = tempfile.mkstemp(prefix=f"{entity}-", suffix=".json", dir=self.save_dir)  # unique, owner-only
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(rows, f, ensure_ascii=False)
+        res = {"file": path, "count": len(rows), "has_more": out["has_more"], "fields": list(rows[0]) if rows else [],
+               "sample": rows[:3]}
+        if out["has_more"]:
+            res["next_skip"] = skip + len(rows)
+        if meanings:
+            res["status_meanings"] = meanings
+        return res
+
 
 def _count(self, entity, filter=None):
     """Number of rows that match, without reading them ($count=true, $top=0)."""
@@ -141,15 +168,18 @@ def build(cfg, transport=None, write_transport=None, soap_transport=None):
         return sap.list_entities()
 
     @mcp.tool()
-    def sap_read(entity: str, filter: str = "", select: str = "", orderby: str = "", top: int = 0, skip: int = 0) -> dict:
+    def sap_read(entity: str, filter: str = "", select: str = "", orderby: str = "", top: int = 0, skip: int = 0, save: bool = False) -> dict:
         """Read rows from an enabled SAP entity (OData V4). filter uses OData syntax,
         e.g. "PurchaseOrder eq '4500000001'". Use sap_list_entities first.
         Without select you get the entity's default_fields; select="*" returns every field. When the answer has
         next_skip, call again with the same arguments and skip=next_skip to get the next page.
         Filters on amount or quantity fields are rejected by SAP (orderby on them works).
+        For more than a few dozen rows, or to compute totals with a script, use save=true: all pages are written
+        to one local JSON file (a list of rows; top is ignored) and you get its path, the fields and 3 sample rows.
         status_meanings, when present, explains the status codes in the rows; do not guess codes it omits."""
         try:
-            return sap.read(entity, filter or None, select or None, orderby or None, top or None, skip)
+            fn = sap.save if save else sap.read
+            return fn(entity, filter or None, select or None, orderby or None, top or None, skip)
         except SapError as e:
             return {"error": str(e)}
 

@@ -176,6 +176,21 @@
       ],
       "max_top": 200,
       "select": "SalesDocument,SDDocumentCategory,SalesDocumentType,SalesOrganization,SoldToParty,TotalNetAmount,TransactionCurrency,TotalCreditCheckStatus,CentralCreditCheckStatus,CreationDate"
+    },
+    "ProfitAndLossLine": {
+      "keys": [
+        "Ledger",
+        "CompanyCode",
+        "FiscalYear",
+        "FiscalPeriod",
+        "GLAccount",
+        "GLAccountType",
+        "Customer",
+        "SoldProduct",
+        "SalesDocument",
+        "CompanyCodeCurrency"
+      ],
+      "max_top": 500
     }
   },
   "write": {
